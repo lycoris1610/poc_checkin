@@ -49,6 +49,19 @@ func TestProductionRules(t *testing.T) {
 	}
 }
 
+func TestTrustedPlatform(t *testing.T) {
+	m := base()
+	m["TRUSTED_PLATFORM"] = "Cloudflare"
+	c, err := LoadFrom(env(m))
+	if err != nil || c.TrustedPlatform != PlatformCloudflare {
+		t.Fatalf("expected cloudflare, got %q (err %v)", c.TrustedPlatform, err)
+	}
+	m["TRUSTED_PLATFORM"] = "akamai"
+	if _, err := LoadFrom(env(m)); err == nil || !strings.Contains(err.Error(), "TRUSTED_PLATFORM") {
+		t.Fatalf("expected TRUSTED_PLATFORM error, got %v", err)
+	}
+}
+
 func TestInvalidValues(t *testing.T) {
 	m := base()
 	m["ACCESS_TOKEN_TTL"] = "abc"

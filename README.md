@@ -88,6 +88,7 @@ api migrate up|down|status|redo|version
 * [docs/OFFLINE_SYNC.md](docs/OFFLINE_SYNC.md): offline, idempotency, timestamps, edit conflicts
 * [docs/MOBILE_FLUTTER.md](docs/MOBILE_FLUTTER.md): Flutter integration (sign-in, token refresh, GPS, push)
 * [docs/ROADMAP.md](docs/ROADMAP.md): phases and suggested features
+* [docs/DEPLOY.md](docs/DEPLOY.md): production on a VPS behind Cloudflare Tunnel, backups
 
 ## Project layout
 

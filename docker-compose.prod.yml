@@ -1,0 +1,82 @@
+# Production stack for a VPS behind a Cloudflare Tunnel. See docs/DEPLOY.md.
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#   (or: make prod-up)
+#
+# No service publishes a port: Postgres and the API are reachable only inside the
+# compose network, and the public reaches the API only through cloudflared.
+name: checkin-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app: &app
+  image: checkin-api:prod
+  build:
+    context: .
+    args:
+      GO_TAGS: "" # production build: no Swagger compiled in
+  env_file: .env.production
+  environment:
+    # Hex passwords only (openssl rand -hex 24): other characters would need URL-encoding here.
+    DATABASE_URL: postgres://checkin:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}@postgres:5432/checkin?sslmode=disable
+    APP_ENV: production
+    HTTP_ADDR: ":8080"
+  logging: *logging
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: checkin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: checkin
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U checkin -d checkin"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  # Applies migrations on every deploy, then exits.
+  migrate:
+    <<: *app
+    command: ["migrate", "up"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *app
+    command: ["serve"]
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Outbound-only connection to Cloudflare. In the Cloudflare dashboard, point the
+  # tunnel's public hostname at http://api:8080.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env.production}
+    depends_on:
+      - api
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+  uploads:

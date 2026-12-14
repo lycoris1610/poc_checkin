@@ -4,3 +4,7 @@ bin/
 data/
 docs/*.md
 *.md
+.env.*
+backups/
+scripts/
+docker-compose*.yml

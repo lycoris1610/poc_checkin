@@ -33,6 +33,9 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	if err := r.SetTrustedProxies(d.Config.TrustedProxies); err != nil {
 		return nil, err
 	}
+	if d.Config.TrustedPlatform == config.PlatformCloudflare {
+		r.TrustedPlatform = gin.PlatformCloudflare // client IP from CF-Connecting-IP
+	}
 	r.MaxMultipartMemory = 8 << 20
 	r.Use(RequestID(), AccessLog(), Recover())
 

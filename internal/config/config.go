@@ -13,6 +13,9 @@ import (
 const (
 	EnvDevelopment = "development"
 	EnvProduction  = "production"
+
+	// PlatformCloudflare makes the client IP come from the CF-Connecting-IP header.
+	PlatformCloudflare = "cloudflare"
 )
 
 type Config struct {
@@ -22,6 +25,10 @@ type Config struct {
 	// LogFormat is "json" (default) or "text".
 	LogFormat      string
 	TrustedProxies []string
+	// TrustedPlatform is "" or "cloudflare". Only set it when the API can be
+	// reached solely through Cloudflare (e.g. a Cloudflare Tunnel): otherwise
+	// clients could fake their IP with the header.
+	TrustedPlatform string
 
 	DatabaseURL    string
 	MigrateOnStart bool
@@ -61,6 +68,7 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		LogLevel:            l.str("LOG_LEVEL", "info"),
 		LogFormat:           l.str("LOG_FORMAT", "json"),
 		TrustedProxies:      l.list("TRUSTED_PROXIES"),
+		TrustedPlatform:     strings.ToLower(l.str("TRUSTED_PLATFORM", "")),
 		DatabaseURL:         l.str("DATABASE_URL", ""),
 		MigrateOnStart:      l.boolean("MIGRATE_ON_START", false),
 		JWTSecret:           l.str("JWT_SECRET", ""),
@@ -82,6 +90,9 @@ func (c Config) validate() error {
 	var errs []error
 	if c.AppEnv != EnvDevelopment && c.AppEnv != EnvProduction {
 		errs = append(errs, fmt.Errorf("APP_ENV must be %q or %q", EnvDevelopment, EnvProduction))
+	}
+	if c.TrustedPlatform != "" && c.TrustedPlatform != PlatformCloudflare {
+		errs = append(errs, fmt.Errorf("TRUSTED_PLATFORM must be empty or %q", PlatformCloudflare))
 	}
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("DATABASE_URL is required"))

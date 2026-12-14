@@ -1,4 +1,4 @@
-.PHONY: help up down logs tidy build build-dev run test vet fmt swagger postman migrate-up migrate-down migrate-status db-shell
+.PHONY: help up down logs tidy build build-dev run test vet fmt swagger postman migrate-up migrate-down migrate-status db-shell prod-up prod-down prod-logs prod-ps prod-backup
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n", $$1, $$2}'
@@ -52,3 +52,21 @@ migrate-status: ## Show migration status
 
 db-shell: ## psql into the compose database
 	docker compose exec postgres psql -U checkin -d checkin
+
+# ---- production (on the VPS; see docs/DEPLOY.md) ----
+PROD := docker compose -f docker-compose.prod.yml --env-file .env.production
+
+prod-up: ## [VPS] Build and (re)start the production stack, running migrations
+	$(PROD) up -d --build --remove-orphans
+
+prod-down: ## [VPS] Stop the production stack (keeps data)
+	$(PROD) down
+
+prod-logs: ## [VPS] Follow production api and tunnel logs
+	$(PROD) logs -f --tail 100 api cloudflared
+
+prod-ps: ## [VPS] Show production container status
+	$(PROD) ps -a
+
+prod-backup: ## [VPS] Dump the production database into backups/
+	scripts/backup.sh
