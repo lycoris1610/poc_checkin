@@ -15,6 +15,11 @@ docker compose) **and** `APP_ENV=development`. Production builds (`make build`, 
 handler annotations into `docs/swagger/`: run `make swagger` after changing a handler
 and commit the result.
 
+Postman: import `docs/postman/checkin-api.postman_collection.json`. Set the `devEmail`
+collection variable to a provisioned email and run **auth / Dev login** first: it stores
+the tokens, and every other request uses them. Regenerate with `make postman` after
+`make swagger`.
+
 Status legend: ✅ implemented · 🔜 planned (see ROADMAP.md)
 
 ## System

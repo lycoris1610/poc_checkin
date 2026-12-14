@@ -1,4 +1,4 @@
-.PHONY: help up down logs tidy build build-dev run test vet fmt swagger migrate-up migrate-down migrate-status db-shell
+.PHONY: help up down logs tidy build build-dev run test vet fmt swagger postman migrate-up migrate-down migrate-status db-shell
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n", $$1, $$2}'
@@ -27,6 +27,9 @@ run: ## Run the api locally (needs .env and a running postgres)
 swagger: ## Regenerate OpenAPI spec in docs/swagger from handler annotations
 	go tool swag fmt -g cmd/api/main.go
 	go tool swag init -g cmd/api/main.go -o docs/swagger --parseInternal --outputTypes go,json,yaml
+
+postman: ## Regenerate the Postman collection in docs/postman from the Swagger spec
+	python3 scripts/swagger2postman.py docs/swagger/swagger.json docs/postman/checkin-api.postman_collection.json
 
 test: ## Run unit tests
 	go test ./...
