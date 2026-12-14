@@ -1,0 +1,74 @@
+// Package httpserver wires middleware and routes into a Gin engine.
+package httpserver
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/yourorg/checkin-api/internal/apperr"
+	"github.com/yourorg/checkin-api/internal/auth"
+	"github.com/yourorg/checkin-api/internal/config"
+	"github.com/yourorg/checkin-api/internal/user"
+)
+
+type Deps struct {
+	Config      config.Config
+	Pool        *pgxpool.Pool
+	Tokens      *auth.Tokens
+	AuthHandler *auth.Handler
+	UserHandler *user.Handler
+	UserRepo    user.Repo
+}
+
+func NewRouter(d Deps) (*gin.Engine, error) {
+	if d.Config.IsProduction() {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	r := gin.New()
+	if err := r.SetTrustedProxies(d.Config.TrustedProxies); err != nil {
+		return nil, err
+	}
+	r.MaxMultipartMemory = 8 << 20
+	r.Use(RequestID(), AccessLog(), Recover())
+
+	r.NoRoute(func(c *gin.Context) { apperr.Respond(c, apperr.ErrNotFound) })
+
+	r.GET("/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
+	r.GET("/readyz", func(c *gin.Context) {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+		if err := d.Pool.Ping(ctx); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "db_unavailable"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ready"})
+	})
+
+	// Swagger UI at /swagger/index.html, only in binaries built with -tags swagger
+	// and only when APP_ENV=development. Regenerate the spec with "make swagger".
+	switch {
+	case !swaggerCompiled:
+		// production build: nothing to serve
+	case d.Config.AppEnv == config.EnvDevelopment:
+		mountSwagger(r)
+		slog.Info("swagger UI enabled", "path", "/swagger/index.html")
+	default:
+		slog.Warn("binary built with -tags swagger; swagger UI not served because APP_ENV is not development")
+	}
+
+	v1 := r.Group("/api/v1")
+	d.AuthHandler.Register(v1)
+
+	authed := v1.Group("", auth.RequireAuth(d.Tokens, d.UserRepo))
+	d.UserHandler.RegisterMe(authed)
+
+	admin := authed.Group("/admin", auth.RequireRole(user.RoleSystemAdmin))
+	d.UserHandler.RegisterAdmin(admin)
+
+	return r, nil
+}

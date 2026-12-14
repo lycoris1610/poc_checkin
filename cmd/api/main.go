@@ -1,0 +1,142 @@
+// Command api runs the check-in backend.
+//
+//	api              start the HTTP server (same as "api serve")
+//	api migrate up   apply migrations (also: down, status, redo, version)
+//
+// OpenAPI general info for swag (regenerate with "make swagger"):
+//
+//	@title						Check-in API
+//	@version					1.0
+//	@description				Check-in backend. Success bodies are wrapped in {"data": ...}; errors are {"error": {"code", "message", "details"}}. Clients should switch on error.code.
+//	@BasePath					/api/v1
+//	@securityDefinitions.apikey	BearerAuth
+//	@in							header
+//	@name						Authorization
+//	@description				Access token as "Bearer <token>". Get one from /auth/google or /auth/dev-login.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+	_ "time/tzdata" // IANA time zones inside the distroless image
+
+	"github.com/yourorg/checkin-api/internal/auth"
+	"github.com/yourorg/checkin-api/internal/config"
+	"github.com/yourorg/checkin-api/internal/db"
+	"github.com/yourorg/checkin-api/internal/httpserver"
+	"github.com/yourorg/checkin-api/internal/user"
+)
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	setupLogger(cfg)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "migrate" {
+		cmd := "up"
+		if len(args) > 1 {
+			cmd = args[1]
+		}
+		return db.Migrate(ctx, cfg.DatabaseURL, cmd)
+	}
+	if len(args) > 0 && args[0] != "serve" {
+		return fmt.Errorf("unknown command %q (use: serve | migrate [up|down|status|redo|version])", args[0])
+	}
+	return serve(ctx, cfg)
+}
+
+func serve(ctx context.Context, cfg config.Config) error {
+	if cfg.MigrateOnStart {
+		if err := db.Migrate(ctx, cfg.DatabaseURL, "up"); err != nil {
+			return fmt.Errorf("migrate: %w", err)
+		}
+	}
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	tokens := auth.NewTokens(cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTokenTTL)
+	authSvc := auth.NewService(pool, auth.NewGoogleVerifier(cfg.GoogleClientIDs, cfg.GoogleHostedDomains), tokens, cfg.RefreshTokenTTL)
+	userSvc := user.NewService(pool, authSvc)
+
+	if err := userSvc.BootstrapSystemAdmins(ctx, cfg.SystemAdminEmails); err != nil {
+		return fmt.Errorf("bootstrap system admins: %w", err)
+	}
+	if cfg.DevLoginEnabled {
+		slog.Warn("DEV_LOGIN_ENABLED is on: POST /api/v1/auth/dev-login signs in without Google. Never enable in production.")
+	}
+
+	router, err := httpserver.NewRouter(httpserver.Deps{
+		Config:      cfg,
+		Pool:        pool,
+		Tokens:      tokens,
+		AuthHandler: auth.NewHandler(authSvc, cfg.DevLoginEnabled),
+		UserHandler: user.NewHandler(userSvc),
+		UserRepo:    userSvc.Repo(),
+	})
+	if err != nil {
+		return err
+	}
+
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           router,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second, // generous for photo uploads on slow mobile networks
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		slog.Info("http server listening", "addr", cfg.HTTPAddr, "env", cfg.AppEnv)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+	slog.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
+}
+
+func setupLogger(cfg config.Config) {
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(cfg.LogLevel)); err != nil {
+		level = slog.LevelInfo
+	}
+	opts := &slog.HandlerOptions{Level: level}
+	var h slog.Handler = slog.NewJSONHandler(os.Stdout, opts)
+	if cfg.LogFormat == "text" {
+		h = slog.NewTextHandler(os.Stdout, opts)
+	}
+	slog.SetDefault(slog.New(h))
+}

@@ -1,0 +1,51 @@
+.PHONY: help up down logs tidy build build-dev run test vet fmt swagger migrate-up migrate-down migrate-status db-shell
+
+help: ## Show targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n", $$1, $$2}'
+
+up: ## Build and start postgres, migrations and api
+	docker compose up -d --build
+
+down: ## Stop containers (keeps data)
+	docker compose down
+
+logs: ## Follow api logs
+	docker compose logs -f api
+
+tidy: ## Resolve dependencies and write go.sum
+	go mod tidy
+
+build: ## Build the production binary into bin/api (no Swagger)
+	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/api ./cmd/api
+
+build-dev: ## Build bin/api with Swagger UI compiled in
+	CGO_ENABLED=0 go build -tags swagger -o bin/api ./cmd/api
+
+run: ## Run the api locally (needs .env and a running postgres)
+	set -a && . ./.env && set +a && go run -tags swagger ./cmd/api serve
+
+swagger: ## Regenerate OpenAPI spec in docs/swagger from handler annotations
+	go tool swag fmt -g cmd/api/main.go
+	go tool swag init -g cmd/api/main.go -o docs/swagger --parseInternal --outputTypes go,json,yaml
+
+test: ## Run unit tests
+	go test ./...
+
+vet: ## go vet (with and without the swagger tag)
+	go vet ./...
+	go vet -tags swagger ./...
+
+fmt: ## gofmt
+	gofmt -w .
+
+migrate-up: ## Apply migrations locally
+	set -a && . ./.env && set +a && go run ./cmd/api migrate up
+
+migrate-down: ## Roll back the last migration locally
+	set -a && . ./.env && set +a && go run ./cmd/api migrate down
+
+migrate-status: ## Show migration status
+	set -a && . ./.env && set +a && go run ./cmd/api migrate status
+
+db-shell: ## psql into the compose database
+	docker compose exec postgres psql -U checkin -d checkin

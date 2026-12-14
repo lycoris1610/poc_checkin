@@ -1,0 +1,174 @@
+// Package config loads application settings from environment variables.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	EnvDevelopment = "development"
+	EnvProduction  = "production"
+)
+
+type Config struct {
+	AppEnv   string
+	HTTPAddr string
+	LogLevel string
+	// LogFormat is "json" (default) or "text".
+	LogFormat      string
+	TrustedProxies []string
+
+	DatabaseURL    string
+	MigrateOnStart bool
+
+	JWTSecret       string
+	JWTIssuer       string
+	AccessTokenTTL  time.Duration
+	RefreshTokenTTL time.Duration
+
+	// GoogleClientIDs are the OAuth client IDs whose ID tokens are accepted
+	// (Flutter: the Web/server client ID passed as serverClientId, plus the
+	// Android and iOS client IDs).
+	GoogleClientIDs []string
+	// GoogleHostedDomains optionally restricts login to Google Workspace domains.
+	GoogleHostedDomains []string
+
+	// SystemAdminEmails are upserted as active system_admin users at startup.
+	SystemAdminEmails []string
+
+	// DevLoginEnabled exposes POST /auth/dev-login (development only).
+	DevLoginEnabled bool
+}
+
+func (c Config) IsProduction() bool { return c.AppEnv == EnvProduction }
+
+// Load reads the configuration from the process environment.
+func Load() (Config, error) {
+	return LoadFrom(os.LookupEnv)
+}
+
+// LoadFrom reads the configuration using the given lookup function (useful in tests).
+func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
+	l := loader{lookup: lookup}
+	c := Config{
+		AppEnv:              l.str("APP_ENV", EnvDevelopment),
+		HTTPAddr:            l.str("HTTP_ADDR", ":8080"),
+		LogLevel:            l.str("LOG_LEVEL", "info"),
+		LogFormat:           l.str("LOG_FORMAT", "json"),
+		TrustedProxies:      l.list("TRUSTED_PROXIES"),
+		DatabaseURL:         l.str("DATABASE_URL", ""),
+		MigrateOnStart:      l.boolean("MIGRATE_ON_START", false),
+		JWTSecret:           l.str("JWT_SECRET", ""),
+		JWTIssuer:           l.str("JWT_ISSUER", "checkin-api"),
+		AccessTokenTTL:      l.duration("ACCESS_TOKEN_TTL", 15*time.Minute),
+		RefreshTokenTTL:     l.duration("REFRESH_TOKEN_TTL", 30*24*time.Hour),
+		GoogleClientIDs:     l.list("GOOGLE_CLIENT_IDS"),
+		GoogleHostedDomains: lower(l.list("GOOGLE_HOSTED_DOMAINS")),
+		SystemAdminEmails:   lower(l.list("SYSTEM_ADMIN_EMAILS")),
+		DevLoginEnabled:     l.boolean("DEV_LOGIN_ENABLED", false),
+	}
+	if len(l.errs) > 0 {
+		return Config{}, errors.Join(l.errs...)
+	}
+	return c, c.validate()
+}
+
+func (c Config) validate() error {
+	var errs []error
+	if c.AppEnv != EnvDevelopment && c.AppEnv != EnvProduction {
+		errs = append(errs, fmt.Errorf("APP_ENV must be %q or %q", EnvDevelopment, EnvProduction))
+	}
+	if c.DatabaseURL == "" {
+		errs = append(errs, errors.New("DATABASE_URL is required"))
+	}
+	if len(c.JWTSecret) < 32 {
+		errs = append(errs, errors.New("JWT_SECRET must be at least 32 characters"))
+	}
+	if c.AccessTokenTTL <= 0 || c.RefreshTokenTTL <= c.AccessTokenTTL {
+		errs = append(errs, errors.New("token TTLs must be positive and REFRESH_TOKEN_TTL > ACCESS_TOKEN_TTL"))
+	}
+	if len(c.SystemAdminEmails) == 0 {
+		errs = append(errs, errors.New("SYSTEM_ADMIN_EMAILS must contain at least one email"))
+	}
+	for _, e := range c.SystemAdminEmails {
+		if !strings.Contains(e, "@") {
+			errs = append(errs, fmt.Errorf("SYSTEM_ADMIN_EMAILS: %q is not an email", e))
+		}
+	}
+	if c.IsProduction() {
+		if c.DevLoginEnabled {
+			errs = append(errs, errors.New("DEV_LOGIN_ENABLED must be false in production"))
+		}
+		if len(c.GoogleClientIDs) == 0 {
+			errs = append(errs, errors.New("GOOGLE_CLIENT_IDS is required in production"))
+		}
+	}
+	if c.LogFormat != "json" && c.LogFormat != "text" {
+		errs = append(errs, errors.New(`LOG_FORMAT must be "json" or "text"`))
+	}
+	return errors.Join(errs...)
+}
+
+type loader struct {
+	lookup func(string) (string, bool)
+	errs   []error
+}
+
+func (l *loader) str(key, def string) string {
+	if v, ok := l.lookup(key); ok && strings.TrimSpace(v) != "" {
+		return strings.TrimSpace(v)
+	}
+	return def
+}
+
+func (l *loader) boolean(key string, def bool) bool {
+	v := l.str(key, "")
+	if v == "" {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		l.errs = append(l.errs, fmt.Errorf("%s: invalid boolean %q", key, v))
+		return def
+	}
+	return b
+}
+
+func (l *loader) duration(key string, def time.Duration) time.Duration {
+	v := l.str(key, "")
+	if v == "" {
+		return def
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		l.errs = append(l.errs, fmt.Errorf("%s: invalid duration %q", key, v))
+		return def
+	}
+	return d
+}
+
+func (l *loader) list(key string) []string {
+	v := l.str(key, "")
+	if v == "" {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func lower(in []string) []string {
+	for i := range in {
+		in[i] = strings.ToLower(in[i])
+	}
+	return in
+}

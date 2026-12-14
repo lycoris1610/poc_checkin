@@ -1,0 +1,69 @@
+name: checkin
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: checkin
+      POSTGRES_PASSWORD: checkin
+      POSTGRES_DB: checkin
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U checkin -d checkin"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Applies migrations once, then exits.
+  migrate:
+    build:
+      context: .
+      args:
+        GO_TAGS: swagger # dev only; production images are built without it
+    command: ["migrate", "up"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://checkin:checkin@postgres:5432/checkin?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      args:
+        GO_TAGS: swagger # dev only; production images are built without it
+    command: ["serve"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://checkin:checkin@postgres:5432/checkin?sslmode=disable
+      HTTP_ADDR: ":8080"
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/app/data/uploads # used by check-in photos (Phase 4)
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Optional DB browser: docker compose --profile tools up -d pgadmin  -> http://localhost:5050
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    profiles: ["tools"]
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+
+volumes:
+  pgdata:
+  uploads:

@@ -1,0 +1,103 @@
+# Check-in API
+
+Go (Gin) + PostgreSQL backend for a Flutter field-work app: Google sign-in,
+admin-managed users with one role each, per-role checklist templates, offline-first
+check-ins with GPS and photos, and push notifications.
+
+**Status:** Phase 0–1 are done (foundation, Google login, sessions, users and roles).
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env            # set SYSTEM_ADMIN_EMAILS to your Google email
+docker compose up -d --build    # postgres → migrate → api
+curl localhost:8080/readyz      # {"status":"ready"}
+```
+
+Sign in without Google (dev only, `DEV_LOGIN_ENABLED=true`):
+
+```bash
+TOKEN=$(curl -s -XPOST localhost:8080/api/v1/auth/dev-login \
+  -d '{"email":"admin@example.com"}' | jq -r .data.access_token)
+
+curl -s localhost:8080/api/v1/me -H "Authorization: Bearer $TOKEN" | jq
+
+# add a driver
+curl -s -XPOST localhost:8080/api/v1/admin/users -H "Authorization: Bearer $TOKEN" \
+  -d '{"email":"driver1@example.com","name":"Somchai","role":"driver","timezone":"Asia/Bangkok"}' | jq
+```
+
+Optional DB browser: `docker compose --profile tools up -d pgadmin`, then open
+http://localhost:5050 (admin@example.com / admin). Connect to host `postgres`,
+user/password `checkin`.
+
+## Local development (without Docker for the API)
+
+Requires Go 1.25+.
+
+```bash
+docker compose up -d postgres
+cp .env.example .env
+make tidy          # first time: resolves deps and writes go.sum (commit it)
+make migrate-up
+make run
+make test
+```
+
+`make help` lists all targets.
+
+## Configuration
+
+All configuration is through environment variables. See [.env.example](.env.example).
+
+| Variable | Default | Notes |
+|---|---|---|
+| `APP_ENV` | `development` | `production` enables Gin release mode, forbids dev login, and requires Google client IDs |
+| `DATABASE_URL` | required | |
+| `MIGRATE_ON_START` | `false` | Alternative to the `migrate` command |
+| `JWT_SECRET` | required | ≥ 32 characters |
+| `ACCESS_TOKEN_TTL` / `REFRESH_TOKEN_TTL` | `15m` / `720h` | |
+| `GOOGLE_CLIENT_IDS` | | Comma-separated Web / Android / iOS client IDs |
+| `GOOGLE_HOSTED_DOMAINS` | | Restrict sign-in to Workspace domains |
+| `SYSTEM_ADMIN_EMAILS` | required | Upserted as active `system_admin` at every start |
+| `DEV_LOGIN_ENABLED` | `false` | Local testing only |
+| `TRUSTED_PROXIES` | none | CIDRs of your load balancer (for client IP) |
+| `LOG_LEVEL` / `LOG_FORMAT` | `info` / `json` | |
+
+## Commands
+
+```
+api serve                 start the HTTP server (default)
+api migrate up|down|status|redo|version
+```
+
+## How roles work
+
+* Each user has **exactly one role**. Seeded roles: `system_admin`, `accounting`,
+  `engineering`, `driver`, `officer`. Admins can add more.
+* `system_admin` comes only from `SYSTEM_ADMIN_EMAILS`. The API won't assign it, and
+  won't change a system admin's role or status. To remove an admin, take the email
+  out of the variable and change the role directly in the database.
+* Only users an admin has added can sign in.
+
+## Documentation
+
+* [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): decisions, full data model, storage
+* [docs/API.md](docs/API.md): endpoints (implemented and planned), error codes
+* [docs/OFFLINE_SYNC.md](docs/OFFLINE_SYNC.md): offline, idempotency, timestamps, edit conflicts
+* [docs/MOBILE_FLUTTER.md](docs/MOBILE_FLUTTER.md): Flutter integration (sign-in, token refresh, GPS, push)
+* [docs/ROADMAP.md](docs/ROADMAP.md): phases and suggested features
+
+## Project layout
+
+```
+cmd/api/              main (serve | migrate)
+internal/config/      env config + validation
+internal/db/          pgx pool, embedded migrations (internal/db/migrations)
+internal/apperr/      error type + JSON shape
+internal/audit/       audit log
+internal/auth/        Google verify, JWT, refresh tokens, middleware, handlers
+internal/user/        users & roles
+internal/httpserver/  router + middleware
+```
