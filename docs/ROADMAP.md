@@ -11,6 +11,21 @@
 | 6. Mobile extras | `/app/config` force update, schedules + reminders, geofence by site, reports + CSV, session management, rate limiting, admin check-in search, audit log | ✅ | Old app versions get 426; reminders arrive once in the user's time zone; reports export to CSV |
 | 7. Hardening | OpenAPI (swag, Swagger UI at `/swagger/index.html`), integration tests (testcontainers: Postgres, S3), GitHub Actions CI, S3-compatible storage driver, database + photo backups | ✅ | CI runs every API flow against real Postgres; photos can live in a bucket; backups cover photos |
 
+## Next steps
+
+All phases are done. Left before and around go-live:
+
+- [ ] **Real push test**: add a Firebase service account key (`FCM_CREDENTIALS_FILE`, see
+  [DEPLOY.md](DEPLOY.md#push-notifications-optional)) and check a push reaches a real phone and its inbox.
+  Never commit the key.
+- [ ] **Nightly backups on the VPS**: install rclone, configure an off-site remote, and schedule
+  `scripts/backup.sh` with `BACKUP_REMOTE` set ([DEPLOY.md](DEPLOY.md#6-backups)). Run it once
+  by hand and test a restore.
+- [ ] **Unit tests for `user` and `httpserver`**: `user` has none of its own (only the
+  integration tests cover it); `httpserver` has some, but its middleware gaps need filling.
+- [ ] **Real Go module path**: replace the placeholder `github.com/yourorg/checkin-api` in
+  `go.mod` and every import, then regenerate Swagger and Postman.
+
 ## Further features worth adding for the mobile app
 
 Done in Phase 6: force update, schedules and reminders, geofence, session management,
