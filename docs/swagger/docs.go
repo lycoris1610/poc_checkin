@@ -1117,6 +1117,316 @@ const docTemplate = `{
                 }
             }
         },
+        "/checkins": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Check-ins changed after updated_since, oldest change first. Follow meta.next_cursor (keeping updated_since) until it is null, then store meta.server_time and send it as updated_since next time; never use the device clock for this. Without updated_since, returns all.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "checkins"
+                ],
+                "summary": "My check-ins changed since a time (delta sync)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "RFC 3339 time from a previous meta.server_time",
+                        "name": "updated_since",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "meta.next_cursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 50,
+                        "description": "Page size (max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.checkinListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/checkins/sync": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Up to 50 check-ins, each applied as PUT /checkins/{id} would be, in order. One result per item: created, updated, unchanged, conflict (with the server's copy) or rejected (with the error). A rejected item doesn't stop the others.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "checkins"
+                ],
+                "summary": "Send a batch of check-ins",
+                "parameters": [
+                    {
+                        "description": "Check-ins",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/checkin.syncRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.syncResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED (more than 50 items)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/checkins/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "checkins"
+                ],
+                "summary": "Get one of my check-ins",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Check-in ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.checkinResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The client generates the id (UUID v7). Sending the same check-in again returns 200 with result \"unchanged\". Send base_revision = the revision last seen (0 for new). An edit older than the server's copy returns 409 CHECKIN_CONFLICT with the server's copy in error.details.server; the losing edit is kept in the revision history. Optional headers: X-Device-ID, X-App-Version, X-Device-Time (the device clock at sending, RFC 3339).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "checkins"
+                ],
+                "summary": "Create or edit a check-in",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Check-in ID (client-generated UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Check-in",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/checkin.PutInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "updated or unchanged",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.putResponse"
+                        }
+                    },
+                    "201": {
+                        "description": "created",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.putResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (another user's check-in)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "CHECKIN_CONFLICT",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED, LOCATION_REQUIRED or CHECKIN_TIME_IN_FUTURE",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/checkins/{id}/revisions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Earlier versions, newest first. reason \"edited\" = a version an accepted edit replaced; \"conflict_lost\" = an edit that arrived older than the server's copy and was not applied.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "checkins"
+                ],
+                "summary": "Edit history of one of my check-ins",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Check-in ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.revisionListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/me": {
             "get": {
                 "security": [
@@ -1282,6 +1592,364 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/auth.TokenPair"
+                }
+            }
+        },
+        "checkin.Answer": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/checkin.ItemSnapshot"
+                },
+                "item_id": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "object"
+                }
+            }
+        },
+        "checkin.AnswerInput": {
+            "type": "object",
+            "properties": {
+                "item_id": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "object"
+                }
+            }
+        },
+        "checkin.Checkin": {
+            "type": "object",
+            "properties": {
+                "answers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.Answer"
+                    }
+                },
+                "app_version": {
+                    "type": "string"
+                },
+                "client_created_at": {
+                    "type": "string"
+                },
+                "client_updated_at": {
+                    "type": "string"
+                },
+                "clock_skew_seconds": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "device_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "location": {
+                    "$ref": "#/definitions/checkin.Location"
+                },
+                "media_complete": {
+                    "type": "boolean"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "received_late": {
+                    "type": "boolean"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "server_received_at": {
+                    "type": "string"
+                },
+                "template_id": {
+                    "type": "string"
+                },
+                "template_version": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "checkin.ItemSnapshot": {
+            "type": "object",
+            "properties": {
+                "is_required": {
+                    "type": "boolean"
+                },
+                "item_type": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "options": {
+                    "$ref": "#/definitions/checklist.Options"
+                }
+            }
+        },
+        "checkin.Location": {
+            "type": "object",
+            "properties": {
+                "accuracy_m": {
+                    "type": "number"
+                },
+                "captured_at": {
+                    "type": "string"
+                },
+                "is_mocked": {
+                    "type": "boolean"
+                },
+                "lat": {
+                    "type": "number"
+                },
+                "lng": {
+                    "type": "number"
+                }
+            }
+        },
+        "checkin.LocationInput": {
+            "type": "object",
+            "properties": {
+                "accuracy_m": {
+                    "type": "number"
+                },
+                "captured_at": {
+                    "type": "string"
+                },
+                "is_mocked": {
+                    "type": "boolean"
+                },
+                "lat": {
+                    "type": "number"
+                },
+                "lng": {
+                    "type": "number"
+                }
+            }
+        },
+        "checkin.PutInput": {
+            "type": "object",
+            "properties": {
+                "answers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.AnswerInput"
+                    }
+                },
+                "base_revision": {
+                    "description": "the server revision last seen; 0 for new",
+                    "type": "integer"
+                },
+                "client_created_at": {
+                    "type": "string"
+                },
+                "client_updated_at": {
+                    "type": "string"
+                },
+                "location": {
+                    "$ref": "#/definitions/checkin.LocationInput"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "template_id": {
+                    "type": "string"
+                },
+                "template_version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "checkin.Revision": {
+            "type": "object",
+            "properties": {
+                "client_updated_at": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "edited",
+                        "conflict_lost"
+                    ]
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "snapshot": {
+                    "$ref": "#/definitions/checkin.Checkin"
+                }
+            }
+        },
+        "checkin.SyncItem": {
+            "type": "object",
+            "properties": {
+                "answers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.AnswerInput"
+                    }
+                },
+                "base_revision": {
+                    "description": "the server revision last seen; 0 for new",
+                    "type": "integer"
+                },
+                "client_created_at": {
+                    "type": "string"
+                },
+                "client_updated_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "location": {
+                    "$ref": "#/definitions/checkin.LocationInput"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "template_id": {
+                    "type": "string"
+                },
+                "template_version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "checkin.SyncResult": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "description": "rejected",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/apperr.Error"
+                        }
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "result": {
+                    "type": "string",
+                    "enum": [
+                        "created",
+                        "updated",
+                        "unchanged",
+                        "conflict",
+                        "rejected"
+                    ]
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "server": {
+                    "description": "conflict: the server's copy",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/checkin.Checkin"
+                        }
+                    ]
+                }
+            }
+        },
+        "checkin.changedMeta": {
+            "type": "object",
+            "properties": {
+                "next_cursor": {
+                    "description": "null on the last page",
+                    "type": "string"
+                },
+                "server_time": {
+                    "description": "use as updated_since next time",
+                    "type": "string"
+                }
+            }
+        },
+        "checkin.checkinListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.Checkin"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/checkin.changedMeta"
+                }
+            }
+        },
+        "checkin.checkinResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/checkin.Checkin"
+                }
+            }
+        },
+        "checkin.putResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/checkin.Checkin"
+                },
+                "result": {
+                    "type": "string",
+                    "enum": [
+                        "created",
+                        "updated",
+                        "unchanged"
+                    ]
+                }
+            }
+        },
+        "checkin.revisionListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.Revision"
+                    }
+                }
+            }
+        },
+        "checkin.syncRequest": {
+            "type": "object",
+            "properties": {
+                "checkins": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.SyncItem"
+                    }
+                }
+            }
+        },
+        "checkin.syncResponse": {
+            "type": "object",
+            "properties": {
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.SyncResult"
+                    }
                 }
             }
         },

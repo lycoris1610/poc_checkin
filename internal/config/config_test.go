@@ -71,3 +71,18 @@ func TestInvalidValues(t *testing.T) {
 		t.Fatalf("expected parse errors, got %v", err)
 	}
 }
+
+func TestCheckinWindows(t *testing.T) {
+	c, err := LoadFrom(env(base()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.CheckinMaxFuture != 5*time.Minute || c.CheckinLateAfter != 7*24*time.Hour {
+		t.Fatalf("unexpected check-in defaults: %v %v", c.CheckinMaxFuture, c.CheckinLateAfter)
+	}
+	m := base()
+	m["CHECKIN_LATE_AFTER"] = "0s"
+	if _, err := LoadFrom(env(m)); err == nil {
+		t.Fatal("expected error for CHECKIN_LATE_AFTER=0s")
+	}
+}

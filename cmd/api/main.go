@@ -28,6 +28,7 @@ import (
 	_ "time/tzdata" // IANA time zones inside the distroless image
 
 	"github.com/yourorg/checkin-api/internal/auth"
+	"github.com/yourorg/checkin-api/internal/checkin"
 	"github.com/yourorg/checkin-api/internal/checklist"
 	"github.com/yourorg/checkin-api/internal/config"
 	"github.com/yourorg/checkin-api/internal/db"
@@ -96,7 +97,11 @@ func serve(ctx context.Context, cfg config.Config) error {
 		AuthHandler:      auth.NewHandler(authSvc, cfg.DevLoginEnabled),
 		UserHandler:      user.NewHandler(userSvc),
 		ChecklistHandler: checklist.NewHandler(checklist.NewService(pool)),
-		UserRepo:         userSvc.Repo(),
+		CheckinHandler: checkin.NewHandler(checkin.NewService(pool, checkin.Config{
+			MaxFuture: cfg.CheckinMaxFuture,
+			LateAfter: cfg.CheckinLateAfter,
+		})),
+		UserRepo: userSvc.Repo(),
 	})
 	if err != nil {
 		return err
