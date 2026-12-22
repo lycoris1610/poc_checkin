@@ -9,7 +9,7 @@
 | 4. Photos | Storage interface, local disk driver, write-once upload, `media_complete`, authenticated download, DB trigger blocking update/delete | ✅ | Photos attach offline-first and can't be replaced |
 | 5. Notifications | `devices`, `notifications` inbox, River queue, FCM sender, dead-token cleanup | ✅ | Test push reaches a phone; inbox shows it |
 | 6. Mobile extras | `/app/config` force update, schedules + reminders, geofence by site, reports + CSV, session management, rate limiting, admin check-in search, audit log | ✅ | Old app versions get 426; reminders arrive once in the user's time zone; reports export to CSV |
-| 7. Hardening | ✅ OpenAPI (swag, Swagger UI at `/swagger/index.html`), integration tests (testcontainers), CI, MinIO/S3 driver, backups | 🔜 | |
+| 7. Hardening | OpenAPI (swag, Swagger UI at `/swagger/index.html`), integration tests (testcontainers: Postgres, S3), GitHub Actions CI, S3-compatible storage driver, database + photo backups | ✅ | CI runs every API flow against real Postgres; photos can live in a bucket; backups cover photos |
 
 ## Further features worth adding for the mobile app
 

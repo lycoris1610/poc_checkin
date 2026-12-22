@@ -144,7 +144,7 @@ func (h *Handler) upload(c *gin.Context) {
 // download godoc
 //
 //	@Summary		Download a photo
-//	@Description	Streams the image to the check-in's owner or a system admin (anyone else gets 404). Photos never change, so responses carry an ETag (the SHA-256) and may be cached privately for good; If-None-Match returns 304. With S3 storage (later) this redirects to a short-lived link instead.
+//	@Description	Streams the image to the check-in's owner or a system admin (anyone else gets 404). Photos never change, so responses carry an ETag (the SHA-256) and may be cached privately for good; If-None-Match returns 304. With S3 storage and S3_PRESIGNED_DOWNLOADS=true it redirects (302) to a 5-minute signed bucket link instead.
 //	@Tags			checkins
 //	@Produce		image/jpeg,image/png,image/heic,image/webp
 //	@Security		BearerAuth

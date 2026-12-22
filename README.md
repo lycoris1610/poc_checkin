@@ -37,7 +37,7 @@ user/password `checkin`.
 
 ## Local development (without Docker for the API)
 
-Requires Go 1.25+.
+Requires Go 1.26+ (`go.mod` pins the toolchain CI uses) and Docker for the integration tests.
 
 ```bash
 docker compose up -d postgres
@@ -45,7 +45,9 @@ cp .env.example .env
 make tidy          # first time: resolves deps and writes go.sum (commit it)
 make migrate-up
 make run
-make test
+make test              # unit tests
+make test-integration  # Postgres + S3 in Docker, via testcontainers
+make ci                # what CI runs: gofmt, vet, race tests, integration tests
 ```
 
 `make help` lists all targets.
@@ -69,8 +71,13 @@ All configuration is through environment variables. See [.env.example](.env.exam
 | `LOG_LEVEL` / `LOG_FORMAT` | `info` / `json` | |
 | `CHECKIN_MAX_FUTURE` | `5m` | Device times further ahead are rejected |
 | `CHECKIN_LATE_AFTER` | `168h` | Check-ins received later than this are flagged `received_late` |
-| `STORAGE_DRIVER` | `local` | Where photos are kept (S3 comes later) |
+| `STORAGE_DRIVER` | `local` | `local` (disk) or `s3` (any S3-compatible bucket) |
 | `STORAGE_LOCAL_DIR` | `./data/uploads` | Docker compose sets `/app/data/uploads` (the `uploads` volume) |
+| `S3_ENDPOINT` / `S3_BUCKET` | | With `s3`: host[:port] and an existing bucket, both required |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | | With `s3`: required |
+| `S3_REGION` / `S3_USE_SSL` / `S3_PATH_STYLE` | `us-east-1` / `true` / `false` | `auto` for R2; path style for MinIO |
+| `S3_PREFIX` | | Folder inside the bucket |
+| `S3_PRESIGNED_DOWNLOADS` | `false` | Downloads redirect to a short-lived signed URL instead of streaming through the API |
 | `MAX_UPLOAD_BYTES` | `10485760` | Largest photo accepted |
 | `FCM_CREDENTIALS_FILE` | | Firebase service account key. Empty: pushes are logged, not sent |
 | `DEVICE_STALE_AFTER` | `6480h` | Devices not registered for this long are removed |
@@ -116,11 +123,12 @@ internal/auth/        Google verify, JWT, refresh tokens, middleware, handlers
 internal/user/        users & roles
 internal/checklist/   checklist templates & items (versioned)
 internal/checkin/     check-ins: upsert, batch sync, revisions, delta sync, photos
-internal/storage/     file storage (local disk driver)
+internal/storage/     file storage: local disk and S3 drivers
 internal/notify/      devices, inbox, FCM push via River jobs
 internal/site/        sites and the geofence check
 internal/schedule/    schedules, reminder job, completion and missed reports
 internal/app/         GET /app/config and the force-update check
 internal/csvout/      CSV downloads
 internal/httpserver/  router + middleware
+internal/server/      wires everything into one handler + job client (used by main and the integration tests)
 ```

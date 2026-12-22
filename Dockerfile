@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 
 # ---- build ----
-FROM golang:1.26-alpine AS build
+# Keep in step with the toolchain line in go.mod (CI tests with that version).
+FROM golang:1.26.12-alpine AS build
 WORKDIR /src
 RUN apk add --no-cache git ca-certificates
 

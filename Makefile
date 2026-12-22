@@ -1,4 +1,4 @@
-.PHONY: help up down logs tidy build build-dev run test vet fmt swagger postman migrate-up migrate-down migrate-status db-shell prod-up prod-down prod-logs prod-ps prod-backup
+.PHONY: help up down logs tidy build build-dev run test test-integration ci vet fmt fmt-check vuln swagger postman migrate-up migrate-down migrate-status db-shell prod-up prod-down prod-logs prod-ps prod-backup
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n", $$1, $$2}'
@@ -31,15 +31,29 @@ swagger: ## Regenerate OpenAPI spec in docs/swagger from handler annotations
 postman: ## Regenerate the Postman collection in docs/postman from the Swagger spec
 	python3 scripts/swagger2postman.py docs/swagger/swagger.json docs/postman/checkin-api.postman_collection.json
 
-test: ## Run unit tests
+test: ## Run unit tests (no Docker needed)
 	go test ./...
 
-vet: ## go vet (with and without the swagger tag)
+test-integration: ## Run integration tests: real Postgres and S3 in Docker (testcontainers)
+	go test -tags integration -count=1 ./...
+
+vuln: ## Check dependencies for known vulnerabilities
+	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+ci: fmt-check vet ## What CI runs, locally (needs Docker)
+	go test -race -count=1 ./...
+	go test -tags integration -count=1 ./...
+
+vet: ## go vet (plain, swagger and integration builds)
 	go vet ./...
 	go vet -tags swagger ./...
+	go vet -tags integration ./...
 
 fmt: ## gofmt
 	gofmt -w .
+
+fmt-check: ## Fail if any file needs gofmt
+	@test -z "$$(gofmt -l .)" || { gofmt -l .; echo "run make fmt"; exit 1; }
 
 migrate-up: ## Apply migrations locally
 	set -a && . ./.env && set +a && go run ./cmd/api migrate up
@@ -68,5 +82,5 @@ prod-logs: ## [VPS] Follow production api and tunnel logs
 prod-ps: ## [VPS] Show production container status
 	$(PROD) ps -a
 
-prod-backup: ## [VPS] Dump the production database into backups/
+prod-backup: ## [VPS] Back up the database and photos into backups/ (and BACKUP_REMOTE)
 	scripts/backup.sh
