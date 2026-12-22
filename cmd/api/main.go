@@ -27,9 +27,13 @@ import (
 	"time"
 	_ "time/tzdata" // IANA time zones inside the distroless image
 
+	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 
+	"github.com/yourorg/checkin-api/internal/app"
+	"github.com/yourorg/checkin-api/internal/audit"
 	"github.com/yourorg/checkin-api/internal/auth"
 	"github.com/yourorg/checkin-api/internal/checkin"
 	"github.com/yourorg/checkin-api/internal/checklist"
@@ -37,6 +41,8 @@ import (
 	"github.com/yourorg/checkin-api/internal/db"
 	"github.com/yourorg/checkin-api/internal/httpserver"
 	"github.com/yourorg/checkin-api/internal/notify"
+	"github.com/yourorg/checkin-api/internal/schedule"
+	"github.com/yourorg/checkin-api/internal/site"
 	"github.com/yourorg/checkin-api/internal/storage"
 	"github.com/yourorg/checkin-api/internal/user"
 )
@@ -105,19 +111,32 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
+	// The reminder worker sends through notifySvc, which queues pushes on the
+	// client the workers are registered with: queue forwards to it once built.
+	queue := &laterQueue{}
+	notifySvc := notify.NewService(pool, queue)
+	scheduleSvc := schedule.NewService(pool)
 	notifyRepo := notify.NewRepo(pool)
 	workers := river.NewWorkers()
 	river.AddWorker(workers, notify.NewPushWorker(notifyRepo, sender))
 	river.AddWorker(workers, notify.NewDeleteStaleDevicesWorker(notifyRepo, cfg.DeviceStaleAfter))
+	river.AddWorker(workers, schedule.NewRemindersWorker(schedule.NewReminders(scheduleSvc, notifySvc)))
 	jobs, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
 		Workers:      workers,
-		PeriodicJobs: notify.PeriodicJobs(),
+		PeriodicJobs: append(notify.PeriodicJobs(), schedule.PeriodicJobs()...),
 		Logger:       slog.Default(),
 	})
 	if err != nil {
 		return fmt.Errorf("job queue: %w", err)
 	}
+	queue.client = jobs
+
+	checkinHandler := checkin.NewHandler(checkin.NewService(pool, store, checkin.Config{
+		MaxFuture:      cfg.CheckinMaxFuture,
+		LateAfter:      cfg.CheckinLateAfter,
+		MaxUploadBytes: cfg.MaxUploadBytes,
+	}))
 
 	router, err := httpserver.NewRouter(httpserver.Deps{
 		Config:           cfg,
@@ -126,13 +145,22 @@ func serve(ctx context.Context, cfg config.Config) error {
 		AuthHandler:      auth.NewHandler(authSvc, cfg.DevLoginEnabled),
 		UserHandler:      user.NewHandler(userSvc),
 		ChecklistHandler: checklist.NewHandler(checklist.NewService(pool)),
-		CheckinHandler: checkin.NewHandler(checkin.NewService(pool, store, checkin.Config{
-			MaxFuture:      cfg.CheckinMaxFuture,
-			LateAfter:      cfg.CheckinLateAfter,
-			MaxUploadBytes: cfg.MaxUploadBytes,
-		})),
-		NotifyHandler: notify.NewHandler(notify.NewService(pool, jobs)),
-		UserRepo:      userSvc.Repo(),
+		CheckinHandler:   checkinHandler,
+		NotifyHandler:    notify.NewHandler(notifySvc),
+		SiteHandler:      site.NewHandler(site.NewService(pool)),
+		ScheduleHandler:  schedule.NewHandler(scheduleSvc),
+		AuditHandler:     audit.NewHandler(pool),
+		AppHandler: app.NewHandler(app.Settings{
+			MinVersion:       cfg.AppMinVersion,
+			LatestVersion:    cfg.AppLatestVersion,
+			UpdateURLAndroid: cfg.AppUpdateURLAndroid,
+			UpdateURLIOS:     cfg.AppUpdateURLIOS,
+			PushEnabled:      cfg.FCMCredentialsFile != "",
+			MaxUploadBytes:   cfg.MaxUploadBytes,
+			SyncBatchMax:     checkin.MaxBatch,
+		}),
+		Sessions: authSvc,
+		UserRepo: userSvc.Repo(),
 	})
 	if err != nil {
 		return err
@@ -172,6 +200,14 @@ func serve(ctx context.Context, cfg config.Config) error {
 		slog.Warn("job queue did not stop cleanly", "err", err) // unfinished jobs run again later
 	}
 	return httpErr
+}
+
+// laterQueue forwards to the River client, which is created after the
+// services that queue jobs.
+type laterQueue struct{ client *river.Client[pgx.Tx] }
+
+func (q *laterQueue) InsertManyTx(ctx context.Context, tx pgx.Tx, params []river.InsertManyParams) ([]*rivertype.JobInsertResult, error) {
+	return q.client.InsertManyTx(ctx, tx, params)
 }
 
 // pushSender returns the FCM sender, or a sender that only logs when no

@@ -21,13 +21,13 @@ func NewRepo(q db.Querier) Repo { return Repo{q: q} }
 func (r Repo) WithQ(q db.Querier) Repo { return Repo{q: q} }
 
 const templateSelect = `
-SELECT t.id, t.name, t.description, t.version, t.is_active, t.created_at, t.updated_at,
+SELECT t.id, t.name, t.description, t.version, t.is_active, t.geofence, t.created_at, t.updated_at,
        r.id, r.code, r.name
 FROM checklist_templates t JOIN roles r ON r.id = t.role_id`
 
 func scanTemplate(row pgx.Row) (*Template, error) {
 	var t Template
-	err := row.Scan(&t.ID, &t.Name, &t.Description, &t.Version, &t.IsActive, &t.CreatedAt, &t.UpdatedAt,
+	err := row.Scan(&t.ID, &t.Name, &t.Description, &t.Version, &t.IsActive, &t.Geofence, &t.CreatedAt, &t.UpdatedAt,
 		&t.Role.ID, &t.Role.Code, &t.Role.Name)
 	if err != nil {
 		return nil, err
@@ -123,11 +123,11 @@ func (r Repo) AttachItems(ctx context.Context, ts []Template, includeArchived bo
 	return rows.Err()
 }
 
-func (r Repo) CreateTemplate(ctx context.Context, id, roleID uuid.UUID, name, description string, isActive bool, createdBy *uuid.UUID) error {
+func (r Repo) CreateTemplate(ctx context.Context, id, roleID uuid.UUID, name, description string, isActive, geofence bool, createdBy *uuid.UUID) error {
 	_, err := r.q.Exec(ctx, `
-		INSERT INTO checklist_templates (id, role_id, name, description, is_active, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6)`,
-		id, roleID, name, description, isActive, createdBy)
+		INSERT INTO checklist_templates (id, role_id, name, description, is_active, geofence, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		id, roleID, name, description, isActive, geofence, createdBy)
 	return err
 }
 
@@ -136,6 +136,7 @@ type TemplateFields struct {
 	Name        *string
 	Description *string
 	IsActive    *bool
+	Geofence    *bool
 }
 
 // UpdateTemplate applies the set fields and increments the version.
@@ -146,9 +147,10 @@ func (r Repo) UpdateTemplate(ctx context.Context, id uuid.UUID, f TemplateFields
 			name        = COALESCE($3, name),
 			description = COALESCE($4, description),
 			is_active   = COALESCE($5, is_active),
+			geofence    = COALESCE($6, geofence),
 			version     = version + 1
 		WHERE id = $1`,
-		id, f.RoleID, f.Name, f.Description, f.IsActive)
+		id, f.RoleID, f.Name, f.Description, f.IsActive, f.Geofence)
 	return err
 }
 

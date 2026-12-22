@@ -17,7 +17,8 @@ const secret = "test-secret-test-secret-test-secret!"
 func TestTokensRoundTrip(t *testing.T) {
 	tk := NewTokens(secret, "test", time.Minute)
 	id := uuid.New()
-	raw, exp, err := tk.Issue(id, "driver")
+	sid := uuid.New()
+	raw, exp, err := tk.Issue(id, sid, "driver")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,15 +26,15 @@ func TestTokensRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected expiry %v", exp)
 	}
 	got, err := tk.Parse(raw)
-	if err != nil || got != id {
-		t.Fatalf("Parse = %v, %v; want %v", got, err, id)
+	if err != nil || got.UserID != id || got.SessionID != sid {
+		t.Fatalf("Parse = %+v, %v; want %v / %v", got, err, id, sid)
 	}
 }
 
 func TestTokensExpired(t *testing.T) {
 	tk := NewTokens(secret, "test", time.Minute)
 	tk.now = func() time.Time { return time.Now().Add(-2 * time.Minute) }
-	raw, _, _ := tk.Issue(uuid.New(), "driver")
+	raw, _, _ := tk.Issue(uuid.New(), uuid.New(), "driver")
 	tk.now = time.Now
 	if _, err := tk.Parse(raw); !errors.Is(err, apperr.ErrTokenExpired) {
 		t.Fatalf("want ErrTokenExpired, got %v", err)
@@ -41,7 +42,7 @@ func TestTokensExpired(t *testing.T) {
 }
 
 func TestTokensWrongSecretOrIssuer(t *testing.T) {
-	raw, _, _ := NewTokens(secret, "test", time.Minute).Issue(uuid.New(), "driver")
+	raw, _, _ := NewTokens(secret, "test", time.Minute).Issue(uuid.New(), uuid.New(), "driver")
 	if _, err := NewTokens(strings.Repeat("y", 40), "test", time.Minute).Parse(raw); !errors.Is(err, apperr.ErrInvalidToken) {
 		t.Fatalf("wrong secret: got %v", err)
 	}

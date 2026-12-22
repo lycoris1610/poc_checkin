@@ -28,7 +28,7 @@ Status legend: ✅ implemented · 🔜 planned (see ROADMAP.md)
 |---|---|---|---|
 | ✅ | GET | `/healthz` | Process is up |
 | ✅ | GET | `/readyz` | DB reachable |
-| 🔜 | GET | `/api/v1/app/config` | `min_supported_version`, `latest_version`, feature flags, `server_time` |
+| ✅ | GET | `/api/v1/app/config` | No login. `min_supported_version`, `latest_version`, `update_urls`, `features.push`, `limits`, `server_time` |
 
 ## Auth (public)
 
@@ -39,13 +39,27 @@ Status legend: ✅ implemented · 🔜 planned (see ROADMAP.md)
 | ✅ | POST | `/auth/logout` | `{ "refresh_token" }` → `204`, revokes that session |
 | ✅ | POST | `/auth/dev-login` | `{ "email" }`. Only when `DEV_LOGIN_ENABLED=true` (never in production) |
 
+`/auth/*` is limited to `RATE_LIMIT_AUTH_PER_MINUTE` (20) requests a minute per client
+IP; more get `429 RATE_LIMITED` with `Retry-After` (seconds).
+
+### Force update
+
+When `APP_MIN_VERSION` is set, any `/api/v1` request whose `X-App-Version` is older
+(`1.3.9+57` < `1.4.0`; the build number is ignored) gets `426 APP_UPDATE_REQUIRED` with
+`details.min_supported_version` and `details.update_urls`. `GET /app/config` is never
+refused, and requests without the header (admin tools, scripts) pass.
+
 ## Me (authenticated)
 
 | | Method | Path | Notes |
 |---|---|---|---|
 | ✅ | GET | `/me` | Current user with role |
 | ✅ | GET | `/me/templates` | Active checklist templates for my role, with current items in display order |
-| 🔜 | GET | `/me/sessions` · DELETE `/me/sessions/{id}` | List and revoke my devices |
+| ✅ | GET | `/me/sessions` | Signed-in apps of this account (`device_id`, `user_agent`, `last_active_at`), `current` marks this one |
+| ✅ | DELETE | `/me/sessions/{id}` | Ends that session: its tokens stop working at once and its push device is removed. `404` if not mine |
+| ✅ | DELETE | `/me/sessions` | Sign out everywhere else → `{ "revoked": n }` |
+| ✅ | GET | `/me/sites` | Active sites (for a warning before saving a geofence check-in away from them) |
+| ✅ | GET | `/me/schedule?date=` | What is due on a local date (default today): `opens_at`, `due_at`, `closes_at`, `status`, `checkin_id` |
 
 ## Admin (role `system_admin`)
 
@@ -59,16 +73,69 @@ Status legend: ✅ implemented · 🔜 planned (see ROADMAP.md)
 | ✅ | POST | `/admin/roles` | `{ code, name, description? }`. `code` matches `^[a-z][a-z0-9_]{1,49}$` |
 | ✅ | PATCH | `/admin/roles/{id}` | `{ name?, description? }`. Codes can't be changed |
 | ✅ | GET | `/admin/templates?role=&active=&include_archived=` | Templates with their items |
-| ✅ | POST | `/admin/templates` | `{ role, name, description?, is_active?, items?[] }`. Starts at version 1 |
+| ✅ | POST | `/admin/templates` | `{ role, name, description?, is_active?, geofence?, items?[] }`. Starts at version 1 |
 | ✅ | GET | `/admin/templates/{id}?include_archived=` | |
-| ✅ | PATCH | `/admin/templates/{id}` | `{ role?, name?, description?, is_active? }`. Templates are never deleted: set `is_active: false` |
+| ✅ | PATCH | `/admin/templates/{id}` | `{ role?, name?, description?, is_active?, geofence? }`. Templates are never deleted: set `is_active: false` |
 | ✅ | POST | `/admin/templates/{id}/items` | `{ label, item_type, options?, is_required?, sort_order? }` → the whole template |
 | ✅ | PATCH | `/admin/templates/{id}/items/{item_id}` | `{ label?, options?, is_required?, sort_order? }`. `item_type` can't change → the whole template |
 | ✅ | DELETE | `/admin/templates/{id}/items/{item_id}` | Archives the item (past check-ins keep it) → the whole template |
-| 🔜 | GET | `/admin/checkins?user_id=&role=&template_id=&from=&to=` | Filters; `format=csv` exports |
-| 🔜 | GET | `/admin/checkins/{id}/revisions` | Edit history |
-| 🔜 | POST | `/admin/notifications` | Broadcast to a role or a list of users |
-| 🔜 | GET | `/admin/audit-logs` | |
+| ✅ | GET | `/admin/checkins?user_id=&role=&template_id=&site_id=&geofence_status=&mocked=&late=&from=&to=&cursor=&limit=` | Everyone's check-ins, newest first by device time, with `user` and `template`. `format=csv` downloads all matches (from and to required, ≤ 93 days) |
+| ✅ | GET | `/admin/checkins/{id}` · `/admin/checkins/{id}/revisions` | Any check-in, and its edit history |
+| ✅ | POST | `/admin/notifications` | Broadcast to a role or a list of users (see Notifications) |
+| ✅ | GET | `/admin/sites?active=` · POST `/admin/sites` | `{ name, lat, lng, radius_m (10–50000), is_active? }` |
+| ✅ | GET · PATCH | `/admin/sites/{id}` | Only fields sent change. Never deleted: `is_active: false` |
+| ✅ | GET | `/admin/schedules?template_id=&role=` · POST `/admin/schedules` | `{ template_id, due_at, opens_at?, days_of_week?, remind_before_minutes?, grace_minutes?, notify_missed?, is_active? }` |
+| ✅ | GET · PATCH | `/admin/schedules/{id}` | `template_id` can't change |
+| ✅ | GET | `/admin/reports/completion?from=&to=&role=&template_id=&user_id=` | Per local date and schedule: expected, done, late, missed, pending, `completion_rate`. `format=csv` |
+| ✅ | GET | `/admin/reports/missed?from=&to=&role=&template_id=&user_id=` | Each missed check-in with the user. `format=csv` |
+| ✅ | GET | `/admin/audit-logs?actor_id=&action=&entity=&entity_id=&cursor=&limit=` | Newest first |
+
+CSV downloads are UTF-8 with a byte order mark, so Excel shows Thai text correctly.
+Cells starting with `=`, `+`, `-` or `@` (other than plain numbers) get a leading `'`
+so they can't run as spreadsheet formulas.
+
+## Sites and geofence
+
+A template with `geofence: true` expects its check-ins at a site. When a check-in is
+saved (created or edited), the server records:
+
+| Field | Meaning |
+|---|---|
+| `site` | `{ id, name }` of the nearest active site whose radius contains the location, or `null` |
+| `site_distance_m` | Metres to the nearest active site; `null` when there are none |
+| `geofence_status` | `not_required` (template has no geofence), `inside`, or `outside` |
+
+GPS accuracy counts in the user's favour, up to the site's radius: a location
+`radius_m + min(accuracy_m, radius_m)` from the centre is still inside. Outside
+check-ins are **flagged, never rejected**; filter them with
+`GET /admin/checkins?geofence_status=outside`. Changing or switching off a site
+doesn't change check-ins already saved.
+
+## Schedules and reminders
+
+A schedule makes a template due for every active user of its role on `days_of_week`
+(ISO: 1 = Monday … 7 = Sunday), in **each user's own time zone** (`users.timezone`).
+
+| Status | When |
+|---|---|
+| `upcoming` | Before `opens_at` |
+| `open` | Between `opens_at` and `due_at`, no check-in yet |
+| `overdue` | After `due_at`, within `grace_minutes` |
+| `done` | A check-in of the template (by `client_created_at`) between `opens_at` and `due_at` |
+| `late` | A check-in after `due_at`, within the grace period |
+| `missed` | No check-in by `due_at + grace_minutes` |
+
+A job runs every minute. At `due_at − remind_before_minutes` (unless 0) it sends a
+`checkin_reminder` notification to users who haven't checked in; after the grace
+period it sends `checkin_missed` (if `notify_missed`). Each is sent once per user and
+day, with `data`: `schedule_id`, `template_id`, `date`, `due_at`. A missed notice isn't
+sent more than 12 hours late (e.g. after downtime). Messages are in English.
+
+Reports and `/me/schedule` use the schedules running now and the users active now.
+Days before a schedule or user was created don't count. Switching a schedule off also
+removes it from reports. Use two schedules with different `opens_at` for a template due
+twice a day.
+
 
 ## Checklist templates
 
@@ -194,4 +261,6 @@ How sending works:
 | `ATTACHMENT_IMMUTABLE` | 409 | Another photo already uses this id; photos can't be replaced |
 | `ATTACHMENT_TOO_LARGE` | 413 | `details.max_bytes` |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Not JPEG, PNG, HEIC or WebP |
-| planned: `APP_UPDATE_REQUIRED` | | |
+| `APP_UPDATE_REQUIRED` | 426 | Show the update screen; `details.update_urls` |
+| `RATE_LIMITED` | 429 | Wait `Retry-After` seconds |
+| `SESSION_REVOKED` | 401 | The session was ended (logout, revoked from another device, account disabled). Sign in again |

@@ -25,16 +25,27 @@ func (r Repo) WithQ(q db.Querier) Repo { return Repo{q: q} }
 const checkinColumns = `id, user_id, template_id, template_version, revision, note,
 	lat, lng, accuracy_m, location_at, is_mocked_location,
 	client_created_at, client_updated_at, server_received_at,
-	media_complete, received_late, clock_skew_seconds, device_id, app_version, created_at, updated_at`
+	media_complete, received_late, clock_skew_seconds, device_id, app_version, created_at, updated_at,
+	site_id, (SELECT s.name FROM sites s WHERE s.id = checkins.site_id), site_distance_m, geofence_status`
 
-func scanCheckin(row pgx.Row) (*Checkin, error) {
-	var c Checkin
-	err := row.Scan(&c.ID, &c.UserID, &c.TemplateID, &c.TemplateVersion, &c.Revision, &c.Note,
+// scanCheckin reads checkinColumns, then any extra columns into extra.
+func scanCheckin(row pgx.Row, extra ...any) (*Checkin, error) {
+	var (
+		c        Checkin
+		siteID   *uuid.UUID
+		siteName *string
+	)
+	dest := []any{&c.ID, &c.UserID, &c.TemplateID, &c.TemplateVersion, &c.Revision, &c.Note,
 		&c.Location.Lat, &c.Location.Lng, &c.Location.AccuracyM, &c.Location.CapturedAt, &c.Location.IsMocked,
 		&c.ClientCreatedAt, &c.ClientUpdatedAt, &c.ServerReceivedAt,
-		&c.MediaComplete, &c.ReceivedLate, &c.ClockSkewSeconds, &c.DeviceID, &c.AppVersion, &c.CreatedAt, &c.UpdatedAt)
+		&c.MediaComplete, &c.ReceivedLate, &c.ClockSkewSeconds, &c.DeviceID, &c.AppVersion, &c.CreatedAt, &c.UpdatedAt,
+		&siteID, &siteName, &c.SiteDistanceM, &c.GeofenceStatus}
+	err := row.Scan(append(dest, extra...)...)
 	if err != nil {
 		return nil, err
+	}
+	if siteID != nil && siteName != nil {
+		c.Site = &SiteRef{ID: *siteID, Name: *siteName}
 	}
 	for _, t := range []*time.Time{&c.Location.CapturedAt, &c.ClientCreatedAt, &c.ClientUpdatedAt,
 		&c.ServerReceivedAt, &c.CreatedAt, &c.UpdatedAt} {
@@ -107,12 +118,14 @@ func (r Repo) Insert(ctx context.Context, c *Checkin) error {
 		INSERT INTO checkins (id, user_id, template_id, template_version, revision, note,
 			lat, lng, accuracy_m, location_at, is_mocked_location,
 			client_created_at, client_updated_at, server_received_at,
-			media_complete, received_late, clock_skew_seconds, device_id, app_version)
-		VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+			media_complete, received_late, clock_skew_seconds, device_id, app_version,
+			site_id, site_distance_m, geofence_status)
+		VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
 		c.ID, c.UserID, c.TemplateID, c.TemplateVersion, c.Note,
 		c.Location.Lat, c.Location.Lng, c.Location.AccuracyM, c.Location.CapturedAt, c.Location.IsMocked,
 		c.ClientCreatedAt, c.ClientUpdatedAt, c.ServerReceivedAt,
-		c.MediaComplete, c.ReceivedLate, c.ClockSkewSeconds, c.DeviceID, c.AppVersion)
+		c.MediaComplete, c.ReceivedLate, c.ClockSkewSeconds, c.DeviceID, c.AppVersion,
+		siteIDOf(c), c.SiteDistanceM, c.GeofenceStatus)
 	return err
 }
 
@@ -125,12 +138,21 @@ func (r Repo) Update(ctx context.Context, c *Checkin) error {
 			client_updated_at = $9, media_complete = $10,
 			clock_skew_seconds = COALESCE($11, clock_skew_seconds),
 			device_id = $12, app_version = $13,
+			site_id = $14, site_distance_m = $15, geofence_status = $16,
 			revision = revision + 1
 		WHERE id = $1`,
 		c.ID, c.TemplateVersion, c.Note,
 		c.Location.Lat, c.Location.Lng, c.Location.AccuracyM, c.Location.CapturedAt, c.Location.IsMocked,
-		c.ClientUpdatedAt, c.MediaComplete, c.ClockSkewSeconds, c.DeviceID, c.AppVersion)
+		c.ClientUpdatedAt, c.MediaComplete, c.ClockSkewSeconds, c.DeviceID, c.AppVersion,
+		siteIDOf(c), c.SiteDistanceM, c.GeofenceStatus)
 	return err
+}
+
+func siteIDOf(c *Checkin) *uuid.UUID {
+	if c.Site == nil {
+		return nil
+	}
+	return &c.Site.ID
 }
 
 // ReplaceAnswers deletes a check-in's answers and writes answers instead.

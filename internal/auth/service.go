@@ -20,6 +20,7 @@ import (
 var (
 	errRefreshReused  = apperr.New(http.StatusUnauthorized, "REFRESH_TOKEN_REUSED", "This session was revoked. Please sign in again.")
 	errRefreshExpired = apperr.New(http.StatusUnauthorized, "REFRESH_TOKEN_EXPIRED", "The session has expired. Please sign in again.")
+	errSessionEnded   = apperr.New(http.StatusUnauthorized, "SESSION_REVOKED", "This session has ended. Please sign in again.")
 	errGoogleToken    = apperr.New(http.StatusUnauthorized, "INVALID_GOOGLE_TOKEN", "The Google sign-in could not be verified.")
 )
 
@@ -130,8 +131,7 @@ func (s *Service) Refresh(ctx context.Context, raw string, dev Device) (*TokenPa
 		}
 		if revokedAt != nil {
 			reused = true
-			_, err := tx.Exec(ctx,
-				`UPDATE refresh_tokens SET revoked_at = now() WHERE family_id = $1 AND revoked_at IS NULL`, familyID)
+			_, err := revokeFamilies(ctx, tx, `family_id = $1`, familyID)
 			return err // commit the family revocation
 		}
 		if !s.now().Before(expiresAt) {
@@ -161,24 +161,21 @@ func (s *Service) Refresh(ctx context.Context, raw string, dev Device) (*TokenPa
 }
 
 // Logout revokes the session family of the given refresh token. Unknown tokens are ignored.
+// Its access tokens stop working, and devices registered from it stop getting pushes.
 func (s *Service) Logout(ctx context.Context, raw string) error {
-	_, err := s.pool.Exec(ctx, `
-		UPDATE refresh_tokens SET revoked_at = now()
-		WHERE revoked_at IS NULL
-		  AND family_id = (SELECT family_id FROM refresh_tokens WHERE token_hash = $1)`,
-		hashRefreshToken(raw))
+	_, err := revokeFamilies(ctx, s.pool,
+		`family_id = (SELECT family_id FROM refresh_tokens WHERE token_hash = $1)`, hashRefreshToken(raw))
 	return err
 }
 
 // RevokeAllForUser ends every session of a user (used when disabling or changing role).
 func (s *Service) RevokeAllForUser(ctx context.Context, q db.Querier, userID uuid.UUID) error {
-	_, err := q.Exec(ctx,
-		`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, userID)
+	_, err := revokeFamilies(ctx, q, `user_id = $1`, userID)
 	return err
 }
 
 func (s *Service) issue(ctx context.Context, q db.Querier, u *user.User, familyID uuid.UUID, dev Device) (*TokenPair, error) {
-	access, accessExp, err := s.tokens.Issue(u.ID, u.Role.Code)
+	access, accessExp, err := s.tokens.Issue(u.ID, familyID, u.Role.Code)
 	if err != nil {
 		return nil, err
 	}

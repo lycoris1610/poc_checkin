@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/yourorg/checkin-api/internal/apperr"
+	"github.com/yourorg/checkin-api/internal/auth"
 	"github.com/yourorg/checkin-api/internal/user"
 )
 
@@ -78,7 +79,7 @@ func (h *Handler) registerDevice(c *gin.Context) {
 		apperr.Respond(c, apperr.ErrBadRequest)
 		return
 	}
-	d, created, err := h.svc.RegisterDevice(c.Request.Context(), user.Current(c), in)
+	d, created, err := h.svc.RegisterDevice(c.Request.Context(), user.Current(c), auth.CurrentSession(c), in)
 	if err != nil {
 		apperr.Respond(c, err)
 		return

@@ -17,7 +17,16 @@ import (
 // clients' convenience only; the server always re-reads the user from the DB.
 type AccessClaims struct {
 	Role string `json:"role"`
+	// Sid is the session (refresh token family) the token was issued for, so
+	// ending the session stops its access tokens at once.
+	Sid string `json:"sid,omitempty"`
 	jwt.RegisteredClaims
+}
+
+// Subject is who an access token was issued to.
+type Subject struct {
+	UserID    uuid.UUID
+	SessionID uuid.UUID // uuid.Nil for tokens issued before sessions were recorded
 }
 
 // Tokens issues and parses short-lived HS256 access tokens.
@@ -32,11 +41,12 @@ func NewTokens(secret, issuer string, ttl time.Duration) *Tokens {
 	return &Tokens{secret: []byte(secret), issuer: issuer, ttl: ttl, now: time.Now}
 }
 
-func (t *Tokens) Issue(userID uuid.UUID, role string) (string, time.Time, error) {
+func (t *Tokens) Issue(userID, sessionID uuid.UUID, role string) (string, time.Time, error) {
 	now := t.now()
 	exp := now.Add(t.ttl)
 	claims := AccessClaims{
 		Role: role,
+		Sid:  sessionID.String(),
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    t.issuer,
 			Subject:   userID.String(),
@@ -49,8 +59,8 @@ func (t *Tokens) Issue(userID uuid.UUID, role string) (string, time.Time, error)
 	return s, exp, err
 }
 
-// Parse validates an access token and returns the user ID it was issued for.
-func (t *Tokens) Parse(raw string) (uuid.UUID, error) {
+// Parse validates an access token and returns who it was issued to.
+func (t *Tokens) Parse(raw string) (Subject, error) {
 	var claims AccessClaims
 	_, err := jwt.ParseWithClaims(raw, &claims,
 		func(*jwt.Token) (any, error) { return t.secret, nil },
@@ -60,16 +70,21 @@ func (t *Tokens) Parse(raw string) (uuid.UUID, error) {
 		jwt.WithTimeFunc(t.now),
 	)
 	if errors.Is(err, jwt.ErrTokenExpired) {
-		return uuid.Nil, apperr.ErrTokenExpired
+		return Subject{}, apperr.ErrTokenExpired
 	}
 	if err != nil {
-		return uuid.Nil, apperr.ErrInvalidToken
+		return Subject{}, apperr.ErrInvalidToken
 	}
-	id, err := uuid.Parse(claims.Subject)
-	if err != nil {
-		return uuid.Nil, apperr.ErrInvalidToken
+	var sub Subject
+	if sub.UserID, err = uuid.Parse(claims.Subject); err != nil {
+		return Subject{}, apperr.ErrInvalidToken
 	}
-	return id, nil
+	if claims.Sid != "" {
+		if sub.SessionID, err = uuid.Parse(claims.Sid); err != nil {
+			return Subject{}, apperr.ErrInvalidToken
+		}
+	}
+	return sub, nil
 }
 
 // newRefreshToken returns an opaque random token and the hash to store.

@@ -24,19 +24,19 @@ func (r Repo) WithQ(q db.Querier) Repo { return Repo{q: q} }
 
 // UpsertDevice registers token for userID, moving it from any other user.
 // It reports whether a new row was inserted.
-func (r Repo) UpsertDevice(ctx context.Context, id, userID uuid.UUID, in DeviceInput) (*Device, bool, error) {
+func (r Repo) UpsertDevice(ctx context.Context, id, userID uuid.UUID, sessionID *uuid.UUID, in DeviceInput) (*Device, bool, error) {
 	var (
 		d        Device
 		inserted bool
 	)
 	err := r.q.QueryRow(ctx, `
-		INSERT INTO devices (id, user_id, platform, fcm_token, app_version, locale)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO devices (id, user_id, platform, fcm_token, app_version, locale, session_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (fcm_token) DO UPDATE SET
-			user_id = EXCLUDED.user_id, platform = EXCLUDED.platform,
+			user_id = EXCLUDED.user_id, session_id = EXCLUDED.session_id, platform = EXCLUDED.platform,
 			app_version = EXCLUDED.app_version, locale = EXCLUDED.locale, last_seen_at = now()
 		RETURNING id, platform, app_version, locale, last_seen_at, created_at, (xmax = 0)`,
-		id, userID, in.Platform, in.FCMToken, in.AppVersion, in.Locale,
+		id, userID, in.Platform, in.FCMToken, in.AppVersion, in.Locale, sessionID,
 	).Scan(&d.ID, &d.Platform, &d.AppVersion, &d.Locale, &d.LastSeenAt, &d.CreatedAt, &inserted)
 	if err != nil {
 		return nil, false, err
@@ -141,7 +141,7 @@ func (r Repo) ids(ctx context.Context, q string, args ...any) ([]uuid.UUID, erro
 
 // InsertNotifications writes one notification per user (ids[i] for userIDs[i]).
 func (r Repo) InsertNotifications(ctx context.Context, ids, userIDs []uuid.UUID, typ, title, body string,
-	data map[string]string, createdBy uuid.UUID) error {
+	data map[string]string, createdBy *uuid.UUID) error {
 	b, err := json.Marshal(data)
 	if err != nil {
 		return err

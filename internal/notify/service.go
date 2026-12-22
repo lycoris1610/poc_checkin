@@ -42,11 +42,17 @@ func (s *Service) Repo() Repo { return s.repo }
 
 // RegisterDevice records the app's FCM token for actor. Call it after login
 // and whenever FCM rotates the token. It reports whether the device is new.
-func (s *Service) RegisterDevice(ctx context.Context, actor *user.User, in DeviceInput) (*Device, bool, error) {
+// sessionID (uuid.Nil if unknown) links the device to the session it
+// registered from: ending that session removes the device.
+func (s *Service) RegisterDevice(ctx context.Context, actor *user.User, sessionID uuid.UUID, in DeviceInput) (*Device, bool, error) {
 	if errs := in.normalise(); len(errs) > 0 {
 		return nil, false, apperr.ErrValidation.WithDetails(errs)
 	}
-	return s.repo.UpsertDevice(ctx, uuid.Must(uuid.NewV7()), actor.ID, in)
+	var sid *uuid.UUID
+	if sessionID != uuid.Nil {
+		sid = &sessionID
+	}
+	return s.repo.UpsertDevice(ctx, uuid.Must(uuid.NewV7()), actor.ID, sid, in)
 }
 
 // RemoveDevice forgets actor's device with this token (on logout). Removing
@@ -144,31 +150,11 @@ func (s *Service) Send(ctx context.Context, actor *user.User, in SendInput) (*Se
 		if len(recipients) == 0 {
 			return nil
 		}
-
-		ids := make([]uuid.UUID, len(recipients))
-		byUser := make(map[uuid.UUID]uuid.UUID, len(recipients))
-		for i, u := range recipients {
-			ids[i] = uuid.Must(uuid.NewV7())
-			byUser[u] = ids[i]
-		}
-		if err := repo.InsertNotifications(ctx, ids, recipients, in.Type, in.Title, in.Body, in.Data, actor.ID); err != nil {
-			return err
-		}
-		devices, err := repo.DevicesOf(ctx, recipients)
+		ids, queued, err := s.deliver(ctx, tx, recipients, Outgoing{Type: in.Type, Title: in.Title, Body: in.Body, Data: in.Data}, &actor.ID)
 		if err != nil {
 			return err
 		}
-		jobs := make([]river.InsertManyParams, 0, len(devices))
-		for _, d := range devices {
-			jobs = append(jobs, river.InsertManyParams{Args: PushArgs{NotificationID: byUser[d.UserID], DeviceID: d.ID}})
-		}
-		for start := 0; start < len(jobs); start += 1000 {
-			end := min(start+1000, len(jobs))
-			if _, err := s.queue.InsertManyTx(ctx, tx, jobs[start:end]); err != nil {
-				return fmt.Errorf("queue pushes: %w", err)
-			}
-		}
-		res.Recipients, res.PushesQueued = len(recipients), len(jobs)
+		res.Recipients, res.PushesQueued = len(recipients), queued
 		return audit.Log(ctx, tx, &actor.ID, "notification.send", "notification", ids[0].String(), map[string]any{
 			"role": in.Role, "user_ids": len(in.UserIDs), "type": in.Type, "title": in.Title,
 			"recipients": res.Recipients, "pushes_queued": res.PushesQueued,
@@ -178,6 +164,58 @@ func (s *Service) Send(ctx context.Context, actor *user.User, in SendInput) (*Se
 		return nil, err
 	}
 	return res, nil
+}
+
+// Outgoing is a notification the server sends by itself (reminders). Type,
+// title and data follow the same rules as SendInput.
+type Outgoing struct {
+	Type  string
+	Title string
+	Body  string
+	Data  map[string]string
+}
+
+// SendTx delivers a notification from the system (no sender) to recipients
+// inside tx, so it is sent only if tx commits. Disabled users are not
+// filtered out here: pass active users.
+func (s *Service) SendTx(ctx context.Context, tx pgx.Tx, recipients []uuid.UUID, n Outgoing) (int, error) {
+	if len(recipients) == 0 {
+		return 0, nil
+	}
+	_, queued, err := s.deliver(ctx, tx, recipients, n, nil)
+	return queued, err
+}
+
+// deliver writes one inbox row per recipient and queues a push per device.
+func (s *Service) deliver(ctx context.Context, tx pgx.Tx, recipients []uuid.UUID, n Outgoing, createdBy *uuid.UUID) ([]uuid.UUID, int, error) {
+	repo := s.repo.WithQ(tx)
+	ids := make([]uuid.UUID, len(recipients))
+	byUser := make(map[uuid.UUID]uuid.UUID, len(recipients))
+	for i, u := range recipients {
+		ids[i] = uuid.Must(uuid.NewV7())
+		byUser[u] = ids[i]
+	}
+	if n.Data == nil {
+		n.Data = map[string]string{}
+	}
+	if err := repo.InsertNotifications(ctx, ids, recipients, n.Type, n.Title, n.Body, n.Data, createdBy); err != nil {
+		return nil, 0, err
+	}
+	devices, err := repo.DevicesOf(ctx, recipients)
+	if err != nil {
+		return nil, 0, err
+	}
+	jobs := make([]river.InsertManyParams, 0, len(devices))
+	for _, d := range devices {
+		jobs = append(jobs, river.InsertManyParams{Args: PushArgs{NotificationID: byUser[d.UserID], DeviceID: d.ID}})
+	}
+	for start := 0; start < len(jobs); start += 1000 {
+		end := min(start+1000, len(jobs))
+		if _, err := s.queue.InsertManyTx(ctx, tx, jobs[start:end]); err != nil {
+			return nil, 0, fmt.Errorf("queue pushes: %w", err)
+		}
+	}
+	return ids, len(jobs), nil
 }
 
 func dedupe(ids []uuid.UUID) []uuid.UUID {

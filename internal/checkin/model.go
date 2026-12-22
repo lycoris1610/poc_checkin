@@ -15,6 +15,9 @@ import (
 	"github.com/yourorg/checkin-api/internal/checklist"
 )
 
+// MaxBatch is the most check-ins one POST /checkins/sync accepts.
+const MaxBatch = 50
+
 // Results of a PUT or of one item of a batch sync.
 const (
 	ResultCreated   = "created"
@@ -33,7 +36,7 @@ const (
 const (
 	maxNoteLen     = 5000
 	maxAnswers     = 500
-	maxBatch       = 50
+	maxBatch       = MaxBatch
 	maxAccuracyM   = 100000
 	defaultLimit   = 50
 	maxLimit       = 200
@@ -74,25 +77,35 @@ type Answer struct {
 }
 
 type Checkin struct {
-	ID               uuid.UUID    `json:"id"`
-	UserID           uuid.UUID    `json:"user_id"`
-	TemplateID       uuid.UUID    `json:"template_id"`
-	TemplateVersion  int          `json:"template_version"`
-	Revision         int          `json:"revision"`
-	Note             string       `json:"note"`
-	Location         Location     `json:"location"`
-	ClientCreatedAt  time.Time    `json:"client_created_at"`
-	ClientUpdatedAt  time.Time    `json:"client_updated_at"`
-	ServerReceivedAt time.Time    `json:"server_received_at"`
-	MediaComplete    bool         `json:"media_complete"`
-	ReceivedLate     bool         `json:"received_late"`
-	ClockSkewSeconds *int         `json:"clock_skew_seconds"`
-	DeviceID         string       `json:"device_id"`
-	AppVersion       string       `json:"app_version"`
-	Answers          []Answer     `json:"answers"`
-	Attachments      []Attachment `json:"attachments"`
-	CreatedAt        time.Time    `json:"created_at"`
-	UpdatedAt        time.Time    `json:"updated_at"`
+	ID               uuid.UUID `json:"id"`
+	UserID           uuid.UUID `json:"user_id"`
+	TemplateID       uuid.UUID `json:"template_id"`
+	TemplateVersion  int       `json:"template_version"`
+	Revision         int       `json:"revision"`
+	Note             string    `json:"note"`
+	Location         Location  `json:"location"`
+	ClientCreatedAt  time.Time `json:"client_created_at"`
+	ClientUpdatedAt  time.Time `json:"client_updated_at"`
+	ServerReceivedAt time.Time `json:"server_received_at"`
+	MediaComplete    bool      `json:"media_complete"`
+	ReceivedLate     bool      `json:"received_late"`
+	ClockSkewSeconds *int      `json:"clock_skew_seconds"`
+	DeviceID         string    `json:"device_id"`
+	AppVersion       string    `json:"app_version"`
+	// Site is the nearest active site containing the location, when saved.
+	Site *SiteRef `json:"site"`
+	// SiteDistanceM is metres to the nearest active site; null if there are none.
+	SiteDistanceM  *float64     `json:"site_distance_m"`
+	GeofenceStatus string       `json:"geofence_status" enums:"not_required,inside,outside"`
+	Answers        []Answer     `json:"answers"`
+	Attachments    []Attachment `json:"attachments"`
+	CreatedAt      time.Time    `json:"created_at"`
+	UpdatedAt      time.Time    `json:"updated_at"`
+}
+
+type SiteRef struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }
 
 type Revision struct {
