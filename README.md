@@ -31,6 +31,22 @@ curl -s -XPOST localhost:8080/api/v1/admin/users -H "Authorization: Bearer $TOKE
   -d '{"email":"driver1@example.com","name":"Somchai","role":"driver","timezone":"Asia/Bangkok"}' | jq
 ```
 
+### Photos in a local S3 bucket (SeaweedFS)
+
+To run the API on the S3 driver, as with Cloudflare R2 or AWS S3 in production:
+
+```bash
+make up-s3        # adds SeaweedFS, creates the checkin-photos bucket, STORAGE_DRIVER=s3
+make s3-import    # once: copies photos already in the uploads volume into the bucket
+```
+
+S3 API: http://localhost:8333 (dev keys `checkin-dev` / `checkin-dev-secret`). Bucket
+browser: http://localhost:8888/buckets/checkin-photos/. To make it the default for
+`make up`, add `STORAGE_DRIVER=s3` and `COMPOSE_PROFILES=s3` to `.env`. Plain `make up`
+goes back to disk; photos uploaded meanwhile stay only in the bucket.
+Downloads stream through the API: signed links would name `seaweedfs:8333`, which
+only resolves inside Docker.
+
 Optional DB browser: `docker compose --profile tools up -d pgadmin`, then open
 http://localhost:5050 (admin@example.com / admin). Connect to host `postgres`,
 user/password `checkin`.
