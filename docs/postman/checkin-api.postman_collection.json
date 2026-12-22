@@ -811,6 +811,31 @@
       "name": "checkins",
       "item": [
         {
+          "name": "Download a photo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/attachments/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attachments",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Photo ID (UUID)"
+                }
+              ]
+            },
+            "description": "Streams the image to the check-in's owner or a system admin (anyone else gets 404). Photos never change, so responses carry an ETag (the SHA-256) and may be cached privately for good; If-None-Match returns 304. With S3 storage (later) this redirects to a short-lived link instead."
+          }
+        },
+        {
           "name": "My check-ins changed since a time (delta sync)",
           "request": {
             "method": "GET",
@@ -938,6 +963,81 @@
                   "language": "json"
                 }
               }
+            }
+          }
+        },
+        {
+          "name": "Add a photo to a check-in",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/checkins/:id/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkins",
+                ":id",
+                "attachments"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Check-in ID (UUID)"
+                }
+              ]
+            },
+            "description": "multipart/form-data. Send the check-in (PUT) first. Photos are write-once: the same id and content again returns 200 with the stored photo; a different photo under an id already used returns 409 ATTACHMENT_IMMUTABLE. There is no way to replace or delete a photo. Accepts JPEG, PNG, HEIC and WebP up to MAX_UPLOAD_BYTES (10 MiB by default). Updates the check-in's media_complete.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "id",
+                  "description": "Photo ID (client-generated UUID)",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "item_id",
+                  "description": "Photo item of the check-in's template",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "taken_at",
+                  "description": "When the photo was taken (RFC 3339)",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "sha256",
+                  "description": "SHA-256 of the file, 64 lowercase hex characters",
+                  "type": "text",
+                  "value": ""
+                },
+                {
+                  "key": "lat",
+                  "description": "Latitude where the photo was taken (with lng)",
+                  "type": "text",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "lng",
+                  "description": "Longitude where the photo was taken (with lat)",
+                  "type": "text",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "file",
+                  "description": "The image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
             }
           }
         },

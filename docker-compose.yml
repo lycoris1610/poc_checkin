@@ -41,10 +41,11 @@ services:
     environment:
       DATABASE_URL: postgres://checkin:checkin@postgres:5432/checkin?sslmode=disable
       HTTP_ADDR: ":8080"
+      STORAGE_LOCAL_DIR: /app/data/uploads
     ports:
       - "8080:8080"
     volumes:
-      - uploads:/app/data/uploads # used by check-in photos (Phase 4)
+      - uploads:/app/data/uploads # check-in photos
     depends_on:
       postgres:
         condition: service_healthy

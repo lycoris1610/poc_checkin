@@ -67,6 +67,7 @@ def build_item(spec, path, method, op):
     path_vars = []
     query = []
     body = None
+    form = []
     for p in op.get("parameters", []):
         if p["in"] == "path":
             var = PATH_VARS.get((path, p["name"]), p["name"])
@@ -79,6 +80,15 @@ def build_item(spec, path, method, op):
             query.append(q)
         elif p["in"] == "body":
             body = BODY_OVERRIDES.get((path, method)) or example_body(spec, p["schema"])
+        elif p["in"] == "formData":
+            f = {"key": p["name"], "description": p.get("description", "")}
+            if p.get("type") == "file":
+                f.update(type="file", src=[])  # pick the file in Postman
+            else:
+                f.update(type="text", value=str(EXAMPLES.get(p["name"], "")))
+            if not p.get("required"):
+                f["disabled"] = True
+            form.append(f)
 
     segments = [s for s in url_path.split("/") if s]
     raw = "{{baseUrl}}/" + "/".join(segments)
@@ -94,7 +104,9 @@ def build_item(spec, path, method, op):
     request = {"method": method.upper(), "header": [], "url": url}
     if op.get("description"):
         request["description"] = op["description"]
-    if body is not None:
+    if form:
+        request["body"] = {"mode": "formdata", "formdata": form}
+    elif body is not None:
         request["header"].append({"key": "Content-Type", "value": "application/json"})
         request["body"] = {"mode": "raw", "raw": json.dumps(body, indent=2), "options": {"raw": {"language": "json"}}}
     if not op.get("security"):

@@ -33,6 +33,7 @@ import (
 	"github.com/yourorg/checkin-api/internal/config"
 	"github.com/yourorg/checkin-api/internal/db"
 	"github.com/yourorg/checkin-api/internal/httpserver"
+	"github.com/yourorg/checkin-api/internal/storage"
 	"github.com/yourorg/checkin-api/internal/user"
 )
 
@@ -79,6 +80,12 @@ func serve(ctx context.Context, cfg config.Config) error {
 	}
 	defer pool.Close()
 
+	store, err := storage.NewLocal(cfg.StorageLocalDir)
+	if err != nil {
+		return err
+	}
+	slog.Info("photo storage", "driver", cfg.StorageDriver, "dir", cfg.StorageLocalDir)
+
 	tokens := auth.NewTokens(cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTokenTTL)
 	authSvc := auth.NewService(pool, auth.NewGoogleVerifier(cfg.GoogleClientIDs, cfg.GoogleHostedDomains), tokens, cfg.RefreshTokenTTL)
 	userSvc := user.NewService(pool, authSvc)
@@ -97,9 +104,10 @@ func serve(ctx context.Context, cfg config.Config) error {
 		AuthHandler:      auth.NewHandler(authSvc, cfg.DevLoginEnabled),
 		UserHandler:      user.NewHandler(userSvc),
 		ChecklistHandler: checklist.NewHandler(checklist.NewService(pool)),
-		CheckinHandler: checkin.NewHandler(checkin.NewService(pool, checkin.Config{
-			MaxFuture: cfg.CheckinMaxFuture,
-			LateAfter: cfg.CheckinLateAfter,
+		CheckinHandler: checkin.NewHandler(checkin.NewService(pool, store, checkin.Config{
+			MaxFuture:      cfg.CheckinMaxFuture,
+			LateAfter:      cfg.CheckinLateAfter,
+			MaxUploadBytes: cfg.MaxUploadBytes,
 		})),
 		UserRepo: userSvc.Repo(),
 	})

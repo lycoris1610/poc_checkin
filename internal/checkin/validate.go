@@ -25,7 +25,6 @@ type content struct {
 	ClientCreatedAt time.Time `json:"client_created_at"`
 	ClientUpdatedAt time.Time `json:"client_updated_at"`
 	Answers         []Answer  `json:"answers"` // sorted by item id, values canonical
-	MediaComplete   bool      `json:"-"`
 }
 
 // contentOf extracts the comparable content of a stored check-in.
@@ -188,15 +187,9 @@ func validate(in PutInput, tmpl *checklist.Template, now time.Time, maxFuture ti
 
 	// Required items are enforced only against the template version the client
 	// has: a check-in filled offline against an older version is still accepted.
-	c.MediaComplete = true
+	// Photo items are checked by media_complete instead (see mediaComplete).
 	for _, it := range tmpl.Items {
-		if it.ArchivedAt != nil {
-			continue
-		}
-		if it.ItemType == checklist.TypePhoto {
-			if it.IsRequired || (it.Options.MinCount != nil && *it.Options.MinCount > 0) {
-				c.MediaComplete = false // until photos arrive (Phase 4)
-			}
+		if it.ArchivedAt != nil || it.ItemType == checklist.TypePhoto {
 			continue
 		}
 		if current && it.IsRequired && !answered[it.ID] {

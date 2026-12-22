@@ -86,3 +86,20 @@ func TestCheckinWindows(t *testing.T) {
 		t.Fatal("expected error for CHECKIN_LATE_AFTER=0s")
 	}
 }
+
+func TestStorageSettings(t *testing.T) {
+	c, err := LoadFrom(env(base()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.StorageDriver != StorageLocal || c.StorageLocalDir != "./data/uploads" || c.MaxUploadBytes != 10<<20 {
+		t.Fatalf("unexpected storage defaults: %q %q %d", c.StorageDriver, c.StorageLocalDir, c.MaxUploadBytes)
+	}
+	for k, v := range map[string]string{"STORAGE_DRIVER": "s3", "MAX_UPLOAD_BYTES": "ten", "MAX_UPLOAD_BYTES ": "1"} {
+		m := base()
+		m[strings.TrimSpace(k)] = v
+		if _, err := LoadFrom(env(m)); err == nil {
+			t.Errorf("%s=%s: expected an error", k, v)
+		}
+	}
+}

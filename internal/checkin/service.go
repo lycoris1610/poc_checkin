@@ -16,24 +16,35 @@ import (
 	"github.com/yourorg/checkin-api/internal/apperr"
 	"github.com/yourorg/checkin-api/internal/checklist"
 	"github.com/yourorg/checkin-api/internal/db"
+	"github.com/yourorg/checkin-api/internal/storage"
 	"github.com/yourorg/checkin-api/internal/user"
 )
 
 type Config struct {
-	MaxFuture time.Duration // device times further ahead are rejected
-	LateAfter time.Duration // received this long after creation → received_late
+	MaxFuture      time.Duration // device times further ahead are rejected
+	LateAfter      time.Duration // received this long after creation → received_late
+	MaxUploadBytes int64         // largest photo accepted
 }
 
 type Service struct {
 	pool       *pgxpool.Pool
 	repo       Repo
 	checklists checklist.Repo
+	store      storage.Storage
 	cfg        Config
 	now        func() time.Time
 }
 
-func NewService(pool *pgxpool.Pool, cfg Config) *Service {
-	return &Service{pool: pool, repo: NewRepo(pool), checklists: checklist.NewRepo(pool), cfg: cfg, now: time.Now}
+func NewService(pool *pgxpool.Pool, store storage.Storage, cfg Config) *Service {
+	return &Service{pool: pool, repo: NewRepo(pool), checklists: checklist.NewRepo(pool), store: store, cfg: cfg, now: time.Now}
+}
+
+// hydrate loads the answers and photos of every check-in in cs.
+func (s *Service) hydrate(ctx context.Context, repo Repo, cs []Checkin) error {
+	if err := repo.AttachAnswers(ctx, cs); err != nil {
+		return err
+	}
+	return repo.AttachAttachments(ctx, cs)
 }
 
 // Put creates or edits the check-in id for actor. See docs/OFFLINE_SYNC.md.
@@ -102,6 +113,7 @@ func (s *Service) put(ctx context.Context, tx pgx.Tx, actor *user.User, id uuid.
 			DeviceID:         meta.DeviceID, AppVersion: meta.AppVersion,
 		}
 		apply(c, next)
+		c.MediaComplete = mediaComplete(tmpl.Items, nil) // photos come after the check-in
 		if err := repo.Insert(ctx, c); err != nil {
 			return "", nil, err
 		}
@@ -113,7 +125,7 @@ func (s *Service) put(ctx context.Context, tx pgx.Tx, actor *user.User, id uuid.
 	}
 
 	cs := []Checkin{*cur}
-	if err := repo.AttachAnswers(ctx, cs); err != nil {
+	if err := s.hydrate(ctx, repo, cs); err != nil {
 		return "", nil, err
 	}
 	cur = &cs[0]
@@ -133,8 +145,13 @@ func (s *Service) put(ctx context.Context, tx pgx.Tx, actor *user.User, id uuid.
 		if err := repo.InsertRevision(ctx, id, cur.Revision, ReasonEdited, cur, actor.ID); err != nil {
 			return "", nil, err
 		}
+		counts, err := repo.CountAttachments(ctx, id)
+		if err != nil {
+			return "", nil, err
+		}
 		c := *cur
 		apply(&c, next)
+		c.MediaComplete = mediaComplete(tmpl.Items, counts) // edits never touch photos
 		c.ClockSkewSeconds = skew
 		c.DeviceID, c.AppVersion = meta.DeviceID, meta.AppVersion
 		if err := repo.Update(ctx, &c); err != nil {
@@ -183,7 +200,6 @@ func apply(c *Checkin, n *content) {
 	c.ClientCreatedAt = n.ClientCreatedAt
 	c.ClientUpdatedAt = n.ClientUpdatedAt
 	c.Answers = n.Answers
-	c.MediaComplete = n.MediaComplete
 }
 
 // clockSkew is the server clock minus the device clock, in whole seconds.
@@ -247,7 +263,7 @@ func (s *Service) load(ctx context.Context, repo Repo, id uuid.UUID) (*Checkin, 
 		return nil, err
 	}
 	cs := []Checkin{*c}
-	if err := repo.AttachAnswers(ctx, cs); err != nil {
+	if err := s.hydrate(ctx, repo, cs); err != nil {
 		return nil, err
 	}
 	return &cs[0], nil
@@ -297,7 +313,7 @@ func (s *Service) ListChanged(ctx context.Context, actor *user.User, since *time
 		last := cs[len(cs)-1]
 		page.NextCursor = encodeCursor(Cursor{UpdatedAt: last.UpdatedAt, ID: last.ID})
 	}
-	if err := s.repo.AttachAnswers(ctx, cs); err != nil {
+	if err := s.hydrate(ctx, s.repo, cs); err != nil {
 		return nil, err
 	}
 	page.Checkins = cs

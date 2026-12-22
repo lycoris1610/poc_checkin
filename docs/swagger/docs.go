@@ -933,6 +933,67 @@ const docTemplate = `{
                 }
             }
         },
+        "/attachments/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Streams the image to the check-in's owner or a system admin (anyone else gets 404). Photos never change, so responses carry an ETag (the SHA-256) and may be cached privately for good; If-None-Match returns 304. With S3 storage (later) this redirects to a short-lived link instead.",
+                "produces": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/heic",
+                    "image/webp"
+                ],
+                "tags": [
+                    "checkins"
+                ],
+                "summary": "Download a photo",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Photo ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "302": {
+                        "description": "redirect to a short-lived storage link"
+                    },
+                    "304": {
+                        "description": "not modified"
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/dev-login": {
             "post": {
                 "description": "Signs in as any provisioned user by email. Only mounted when DEV_LOGIN_ENABLED=true; refused in production.",
@@ -1375,6 +1436,144 @@ const docTemplate = `{
                 }
             }
         },
+        "/checkins/{id}/attachments": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "multipart/form-data. Send the check-in (PUT) first. Photos are write-once: the same id and content again returns 200 with the stored photo; a different photo under an id already used returns 409 ATTACHMENT_IMMUTABLE. There is no way to replace or delete a photo. Accepts JPEG, PNG, HEIC and WebP up to MAX_UPLOAD_BYTES (10 MiB by default). Updates the check-in's media_complete.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "checkins"
+                ],
+                "summary": "Add a photo to a check-in",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Check-in ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Photo ID (client-generated UUID)",
+                        "name": "id",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Photo item of the check-in's template",
+                        "name": "item_id",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "When the photo was taken (RFC 3339)",
+                        "name": "taken_at",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "SHA-256 of the file, 64 lowercase hex characters",
+                        "name": "sha256",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "number",
+                        "description": "Latitude where the photo was taken (with lng)",
+                        "name": "lat",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "number",
+                        "description": "Longitude where the photo was taken (with lat)",
+                        "name": "lng",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "file",
+                        "description": "The image",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "already stored",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.attachmentResponse"
+                        }
+                    },
+                    "201": {
+                        "description": "stored",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.attachmentResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (another user's check-in)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND (check-in not sent yet)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "ATTACHMENT_IMMUTABLE",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "413": {
+                        "description": "ATTACHMENT_TOO_LARGE",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "415": {
+                        "description": "UNSUPPORTED_MEDIA_TYPE",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED or CHECKIN_TIME_IN_FUTURE",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/checkins/{id}/revisions": {
             "get": {
                 "security": [
@@ -1620,6 +1819,50 @@ const docTemplate = `{
                 }
             }
         },
+        "checkin.Attachment": {
+            "type": "object",
+            "properties": {
+                "content_type": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "height": {
+                    "description": "known for JPEG and PNG",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item_id": {
+                    "type": "string"
+                },
+                "lat": {
+                    "type": "number"
+                },
+                "lng": {
+                    "type": "number"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                },
+                "taken_at": {
+                    "type": "string"
+                },
+                "url": {
+                    "description": "GET this path (with the bearer token) to download",
+                    "type": "string"
+                },
+                "width": {
+                    "description": "known for JPEG and PNG",
+                    "type": "integer"
+                }
+            }
+        },
         "checkin.Checkin": {
             "type": "object",
             "properties": {
@@ -1631,6 +1874,12 @@ const docTemplate = `{
                 },
                 "app_version": {
                     "type": "string"
+                },
+                "attachments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.Attachment"
+                    }
                 },
                 "client_created_at": {
                     "type": "string"
@@ -1866,6 +2115,14 @@ const docTemplate = `{
                             "$ref": "#/definitions/checkin.Checkin"
                         }
                     ]
+                }
+            }
+        },
+        "checkin.attachmentResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/checkin.Attachment"
                 }
             }
         },

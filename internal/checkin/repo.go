@@ -41,6 +41,7 @@ func scanCheckin(row pgx.Row) (*Checkin, error) {
 		*t = t.UTC()
 	}
 	c.Answers = []Answer{}
+	c.Attachments = []Attachment{}
 	return &c, nil
 }
 
