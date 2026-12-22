@@ -28,6 +28,7 @@ import (
 	_ "time/tzdata" // IANA time zones inside the distroless image
 
 	"github.com/yourorg/checkin-api/internal/auth"
+	"github.com/yourorg/checkin-api/internal/checklist"
 	"github.com/yourorg/checkin-api/internal/config"
 	"github.com/yourorg/checkin-api/internal/db"
 	"github.com/yourorg/checkin-api/internal/httpserver"
@@ -89,12 +90,13 @@ func serve(ctx context.Context, cfg config.Config) error {
 	}
 
 	router, err := httpserver.NewRouter(httpserver.Deps{
-		Config:      cfg,
-		Pool:        pool,
-		Tokens:      tokens,
-		AuthHandler: auth.NewHandler(authSvc, cfg.DevLoginEnabled),
-		UserHandler: user.NewHandler(userSvc),
-		UserRepo:    userSvc.Repo(),
+		Config:           cfg,
+		Pool:             pool,
+		Tokens:           tokens,
+		AuthHandler:      auth.NewHandler(authSvc, cfg.DevLoginEnabled),
+		UserHandler:      user.NewHandler(userSvc),
+		ChecklistHandler: checklist.NewHandler(checklist.NewService(pool)),
+		UserRepo:         userSvc.Repo(),
 	})
 	if err != nil {
 		return err
