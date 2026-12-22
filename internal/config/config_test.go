@@ -103,3 +103,18 @@ func TestStorageSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestPushSettings(t *testing.T) {
+	c, err := LoadFrom(env(base()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.FCMCredentialsFile != "" || c.DeviceStaleAfter != 270*24*time.Hour {
+		t.Fatalf("unexpected push defaults: %q %v", c.FCMCredentialsFile, c.DeviceStaleAfter)
+	}
+	m := base()
+	m["DEVICE_STALE_AFTER"] = "1h"
+	if _, err := LoadFrom(env(m)); err == nil {
+		t.Fatal("expected error for DEVICE_STALE_AFTER=1h")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver for goose
 	"github.com/pressly/goose/v3"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivermigrate"
 )
 
 //go:embed migrations/*.sql
@@ -49,7 +52,8 @@ func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 }
 
 // Migrate runs a goose command ("up", "down", "status", "redo", "version")
-// using the SQL files embedded in this package.
+// using the SQL files embedded in this package. "up" also brings River's job
+// queue tables up to date; the other commands leave them alone.
 func Migrate(ctx context.Context, url, command string) error {
 	sqlDB, err := sql.Open("pgx", url)
 	if err != nil {
@@ -61,7 +65,34 @@ func Migrate(ctx context.Context, url, command string) error {
 	if err := goose.SetDialect("postgres"); err != nil {
 		return err
 	}
-	return goose.RunContext(ctx, command, sqlDB, "migrations")
+	if err := goose.RunContext(ctx, command, sqlDB, "migrations"); err != nil {
+		return err
+	}
+	if command == "up" {
+		return migrateRiver(ctx, url)
+	}
+	return nil
+}
+
+// migrateRiver applies River's own migrations (its river_job and related tables).
+func migrateRiver(ctx context.Context, url string) error {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	m, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+	if err != nil {
+		return err
+	}
+	res, err := m.Migrate(ctx, rivermigrate.DirectionUp, nil)
+	if err != nil {
+		return fmt.Errorf("river migrations: %w", err)
+	}
+	for _, v := range res.Versions {
+		slog.InfoContext(ctx, "river migration applied", "version", v.Version)
+	}
+	return nil
 }
 
 // IsNotFound reports whether err means "no rows".

@@ -289,6 +289,38 @@
       "name": "admin",
       "item": [
         {
+          "name": "Send a notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "notifications"
+              ]
+            },
+            "description": "To every active user of a role, or to the listed users (disabled ones are skipped). Each recipient gets an inbox entry, and a push is queued for each of their registered devices. Pushes carry data.notification_id and data.type, plus your data fields, for deep links.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"\",\n  \"data\": \"\",\n  \"role\": \"driver\",\n  \"title\": \"\",\n  \"type\": \"\",\n  \"user_ids\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "List roles",
           "request": {
             "method": "GET",
@@ -1065,6 +1097,145 @@
               ]
             },
             "description": "Earlier versions, newest first. reason \"edited\" = a version an accepted edit replaced; \"conflict_lost\" = an edit that arrived older than the server's copy and was not applied."
+          }
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "item": [
+        {
+          "name": "Register this device for push",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices"
+              ]
+            },
+            "description": "Call after login and whenever FCM rotates the token (onTokenRefresh). Upserts by fcm_token: a token registered by another account moves to this one. Also refreshes last_seen_at; devices unseen for DEVICE_STALE_AFTER (270 days) are removed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"app_version\": \"\",\n  \"fcm_token\": \"\",\n  \"locale\": \"\",\n  \"platform\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Unregister a device",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/devices/:token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices",
+                ":token"
+              ],
+              "variable": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "description": "FCM token (URL-encoded)"
+                }
+              ]
+            },
+            "description": "Call on logout, before discarding the tokens. Always 204, also when the token isn't registered."
+          }
+        },
+        {
+          "name": "My notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?limit=30&unread_only=False",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "meta.next_cursor of the previous page",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "30",
+                  "description": "Page size (max 100)"
+                },
+                {
+                  "key": "unread_only",
+                  "value": "False",
+                  "description": "Only unread notifications"
+                }
+              ]
+            },
+            "description": "Newest first. Follow meta.next_cursor until it is null. meta.unread_count is for the badge."
+          }
+        },
+        {
+          "name": "Mark all my notifications read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "read-all"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark a notification read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/:id/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                ":id",
+                "read"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Notification ID (UUID)"
+                }
+              ]
+            },
+            "description": "Idempotent: a second call keeps the first read_at."
           }
         }
       ]
