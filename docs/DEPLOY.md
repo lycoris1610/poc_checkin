@@ -15,7 +15,7 @@ Files involved:
 |---|---|
 | `docker-compose.prod.yml` | Production stack: postgres, migrate, api, cloudflared. No published ports. |
 | `.env.production.example` | Template for `.env.production` (secrets; never committed). |
-| `scripts/backup.sh` | `pg_dump` into `backups/`, keeps 14 days. |
+| `scripts/backup.sh` | Database dump and photo mirror into `backups/`, optionally copied off the server with rclone. |
 | `Makefile` `prod-*` targets | Shortcuts for the commands below. |
 
 > Do **not** run the dev `docker-compose.yml` on a VPS: it publishes Postgres on port
@@ -160,19 +160,38 @@ a release contains migrations: `make prod-backup`.
 
 ## 6. Backups
 
-`scripts/backup.sh` writes a compressed `pg_dump` to `backups/checkin-<UTC time>.dump` and
-deletes dumps older than 14 days (`KEEP_DAYS`). Schedule it nightly as `deploy`
-(`crontab -e`):
+`scripts/backup.sh` (`make prod-backup`) backs up:
+
+* **The database**: a compressed `pg_dump` to `backups/checkin-<UTC time>.dump`. Each dump
+  is checked with `pg_restore --list` before it is kept. Dumps older than 14 days
+  (`KEEP_DAYS`) are deleted.
+* **Photos** (with `STORAGE_DRIVER=local`): mirrored from the `checkin-prod_uploads`
+  volume into `backups/uploads/`. Photos never change once stored, so each run copies
+  only new ones, and nothing is ever deleted from the mirror.
+
+Schedule it nightly as `deploy` (`crontab -e`):
 
 ```cron
 15 3 * * * cd /opt/checkin-api && scripts/backup.sh >> /home/deploy/backup.log 2>&1
 ```
 
-Backups on the same VPS do not survive losing the VPS: copy them elsewhere too, e.g. with
-`rclone copy backups/ remote:checkin-backups` to Cloudflare R2 (free tier: 10 GB) or
-another object store, or use your VPS provider's snapshot feature.
+### Off the server
 
-Restore a dump (this replaces the current data):
+Backups on the VPS do not survive losing the VPS. Install [rclone](https://rclone.org/install/),
+configure a remote (`rclone config`, e.g. Cloudflare R2: free tier 10 GB), and set
+`BACKUP_REMOTE` in the cron line. Each run then copies `backups/` there too:
+
+```cron
+15 3 * * * cd /opt/checkin-api && BACKUP_REMOTE=r2:checkin-backups scripts/backup.sh >> /home/deploy/backup.log 2>&1
+```
+
+The copy never deletes on the remote: expire old dumps there with a lifecycle rule
+(R2: bucket > Settings > Object lifecycle rules, prefix `checkin-`). Use a bucket that
+only holds backups, with an API token scoped to it.
+
+### Restore
+
+The database (this replaces the current data):
 
 ```bash
 cd /opt/checkin-api
@@ -182,17 +201,37 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec -T pos
 docker compose -f docker-compose.prod.yml --env-file .env.production start api
 ```
 
-**Photos are not in these backups.** They live in the `checkin-prod_uploads` volume,
-and `scripts/backup.sh` dumps only the database. Until the script covers them, copy
-the volume by hand, for example:
+Photos, into the volume (keeps the API's user, uid 65532, as the owner):
 
 ```bash
-docker run --rm -v checkin-prod_uploads:/u:ro -v "$PWD/backups":/b alpine \
-  tar czf /b/uploads-$(date -u +%Y%m%d).tar.gz -C /u .
+docker run --rm -v checkin-prod_uploads:/u -v "$PWD/backups/uploads":/b:ro alpine \
+  sh -c 'cp -Rp /b/. /u/ && chown -R 65532:65532 /u'
 ```
 
-Photos never change once stored, so an incremental copy (e.g. `rclone copy` of the
-volume's directory) is cheaper than full archives as the volume grows.
+Test a restore now and then: restore a dump into a scratch database
+(`createdb restore_check`, then `pg_restore -d restore_check`) and count the rows.
+
+### Photos in a bucket
+
+With `STORAGE_DRIVER=s3` the script skips photos: they're in the bucket. Protect them
+there: turn on object versioning if your provider has it, or copy the bucket to a
+second one nightly (`rclone copy`, which only adds: photos are write-once), and give the API a token limited to that
+bucket with object read and write permissions only.
+
+To set up R2: create a bucket (R2 > Create bucket), then an API token (R2 > Manage API
+tokens, "Object Read & Write", scoped to that bucket), and set in `.env.production`:
+
+```bash
+STORAGE_DRIVER=s3
+S3_ENDPOINT=<account-id>.r2.cloudflarestorage.com
+S3_REGION=auto
+S3_BUCKET=checkin-photos
+S3_ACCESS_KEY_ID=<token access key id>
+S3_SECRET_ACCESS_KEY=<token secret>
+```
+
+To move existing photos, copy the volume into the bucket with the same keys before
+switching (rclone, from a copy such as `backups/uploads/`), then restart the API.
 
 ## 7. Operations
 

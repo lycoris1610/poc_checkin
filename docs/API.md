@@ -165,7 +165,7 @@ clears them. Items are listed by `sort_order`; a new item without one goes last.
 | ✅ | GET | `/checkins/{id}` | With answers and photos |
 | ✅ | GET | `/checkins/{id}/revisions` | My edit history, newest first |
 | ✅ | POST | `/checkins/{id}/attachments` | multipart: `id`, `item_id`, `taken_at`, `lat`?, `lng`?, `sha256`, `file`. Write-once: `201` stored, `200` same photo again, `409 ATTACHMENT_IMMUTABLE` |
-| ✅ | GET | `/attachments/{id}` | Streams the image to its owner or a system admin (others: `404`). `ETag` = SHA-256, `If-None-Match` → `304`. S3 (later): redirects to a short-lived link |
+| ✅ | GET | `/attachments/{id}` | Streams the image to its owner or a system admin (others: `404`). `ETag` = SHA-256, `If-None-Match` → `304`. With `S3_PRESIGNED_DOWNLOADS=true`: `302` to a 5-minute signed bucket link (follow redirects without forwarding the `Authorization` header) |
 
 `PUT /checkins/{id}` body:
 

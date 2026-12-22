@@ -5,7 +5,7 @@
 ```
 Flutter app ──HTTPS/JSON──▶ Gin API ──pgx──▶ PostgreSQL
    │  google_sign_in            │                 ▲
-   │  (ID token)                ├── Storage (local disk → S3/MinIO)
+   │  (ID token)                ├── Storage (local disk or S3)
    │                            └── River jobs ──▶ FCM (push)
    └── local SQLite outbox (offline check-ins + photos)
 ```
@@ -131,10 +131,19 @@ check-in row, refuses an id already used for other content, writes the file, the
 inserts the row (a failed transaction leaves at most a stray file, which the retry
 overwrites).
 
-1. **Now: local disk** under `STORAGE_LOCAL_DIR` (`/app/data/uploads` in Docker, the
-   `uploads` volume). Files are served by an authenticated endpoint.
-2. **Later: S3-compatible** (MinIO locally, then AWS S3 / Cloudflare R2 / GCS) by
-   switching `STORAGE_DRIVER`. Downloads become short-lived presigned URLs.
+Two drivers, chosen by `STORAGE_DRIVER`:
+
+1. **`local`**: disk under `STORAGE_LOCAL_DIR` (`/app/data/uploads` in Docker, the
+   `uploads` volume). Files are streamed by the authenticated download endpoint.
+2. **`s3`**: any S3-compatible bucket (AWS S3, Cloudflare R2, MinIO) through minio-go.
+   The bucket must exist and the keys must work: both are checked at startup. Objects
+   go under `S3_PREFIX`. Downloads are streamed through the API by default (the app's
+   bearer token keeps working, and the bucket stays private). With
+   `S3_PRESIGNED_DOWNLOADS=true` the download endpoint checks access as before, then
+   redirects to a 5-minute signed URL, which saves the API's bandwidth.
+
+Switching drivers does not move existing photos: copy the objects across with the same
+keys first (e.g. `rclone copy` of the volume to the bucket).
 
 Key layout: `checkins/{yyyy}/{mm}/{checkin_id}/{attachment_id}.jpg`.
 Server rules: max `MAX_UPLOAD_BYTES` (10 MiB), content type sniffed (JPEG/PNG/HEIC/WebP),
@@ -152,9 +161,10 @@ internal/auth/           Google verification, JWT, refresh tokens, middleware, h
 internal/user/           users + roles: repo, service, handlers
 internal/checklist/      checklist templates + items (versioned)
 internal/checkin/        check-ins: upsert, batch sync, revisions, delta sync, photos
-internal/storage/        file storage interface + local disk driver
+internal/storage/        file storage interface, local disk and S3 drivers
 internal/notify/         devices, inbox, FCM sender, River push jobs
 internal/httpserver/     router, request ID, access log, recovery
+internal/server/         wiring: services, router, River workers; shared by main and tests
 internal/site/           sites and the geofence check
 internal/schedule/       schedules, reminder job, reports
 internal/app/            /app/config and force update

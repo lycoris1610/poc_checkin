@@ -18,8 +18,10 @@ const (
 	// PlatformCloudflare makes the client IP come from the CF-Connecting-IP header.
 	PlatformCloudflare = "cloudflare"
 
-	// StorageLocal keeps uploads on the local disk.
+	// StorageLocal keeps uploads on the local disk; StorageS3 in an
+	// S3-compatible bucket (AWS S3, Cloudflare R2, MinIO).
 	StorageLocal = "local"
+	StorageS3    = "s3"
 )
 
 type Config struct {
@@ -62,9 +64,20 @@ type Config struct {
 	// they were created on the device (accepted, but marked received_late).
 	CheckinLateAfter time.Duration
 
-	// StorageDriver is where photos are kept: "local" (files under StorageLocalDir).
+	// StorageDriver is where photos are kept: "local" (files under
+	// StorageLocalDir) or "s3" (the S3* settings).
 	StorageDriver   string
 	StorageLocalDir string
+
+	S3Endpoint         string // host[:port], no scheme
+	S3Region           string
+	S3Bucket           string
+	S3AccessKeyID      string
+	S3SecretAccessKey  string
+	S3UseSSL           bool
+	S3PathStyle        bool
+	S3Prefix           string
+	S3PresignDownloads bool
 	// MaxUploadBytes is the largest photo accepted.
 	MaxUploadBytes int64
 
@@ -119,6 +132,15 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		CheckinLateAfter:    l.duration("CHECKIN_LATE_AFTER", 7*24*time.Hour),
 		StorageDriver:       strings.ToLower(l.str("STORAGE_DRIVER", StorageLocal)),
 		StorageLocalDir:     l.str("STORAGE_LOCAL_DIR", "./data/uploads"),
+		S3Endpoint:          l.str("S3_ENDPOINT", ""),
+		S3Region:            l.str("S3_REGION", "us-east-1"),
+		S3Bucket:            l.str("S3_BUCKET", ""),
+		S3AccessKeyID:       l.str("S3_ACCESS_KEY_ID", ""),
+		S3SecretAccessKey:   l.str("S3_SECRET_ACCESS_KEY", ""),
+		S3UseSSL:            l.boolean("S3_USE_SSL", true),
+		S3PathStyle:         l.boolean("S3_PATH_STYLE", false),
+		S3Prefix:            l.str("S3_PREFIX", ""),
+		S3PresignDownloads:  l.boolean("S3_PRESIGNED_DOWNLOADS", false),
 		MaxUploadBytes:      l.integer("MAX_UPLOAD_BYTES", 10<<20),
 		FCMCredentialsFile:  l.str("FCM_CREDENTIALS_FILE", ""),
 		DeviceStaleAfter:    l.duration("DEVICE_STALE_AFTER", 270*24*time.Hour),
@@ -172,8 +194,22 @@ func (c Config) validate() error {
 	if c.CheckinMaxFuture < 0 || c.CheckinLateAfter <= 0 {
 		errs = append(errs, errors.New("CHECKIN_MAX_FUTURE must be 0 or more and CHECKIN_LATE_AFTER positive"))
 	}
-	if c.StorageDriver != StorageLocal {
-		errs = append(errs, fmt.Errorf("STORAGE_DRIVER must be %q (S3 comes later)", StorageLocal))
+	switch c.StorageDriver {
+	case StorageLocal:
+	case StorageS3:
+		for key, v := range map[string]string{
+			"S3_ENDPOINT": c.S3Endpoint, "S3_BUCKET": c.S3Bucket,
+			"S3_ACCESS_KEY_ID": c.S3AccessKeyID, "S3_SECRET_ACCESS_KEY": c.S3SecretAccessKey,
+		} {
+			if v == "" {
+				errs = append(errs, fmt.Errorf("%s is required when STORAGE_DRIVER=s3", key))
+			}
+		}
+		if strings.Contains(c.S3Endpoint, "://") || strings.Contains(c.S3Endpoint, "/") {
+			errs = append(errs, errors.New("S3_ENDPOINT is host[:port] only, without https:// or a path (use S3_USE_SSL)"))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("STORAGE_DRIVER must be %q or %q", StorageLocal, StorageS3))
 	}
 	if c.MaxUploadBytes < 1<<10 || c.MaxUploadBytes > 100<<20 {
 		errs = append(errs, errors.New("MAX_UPLOAD_BYTES must be between 1 KiB and 100 MiB"))

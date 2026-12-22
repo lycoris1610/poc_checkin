@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -116,5 +117,29 @@ func TestPushSettings(t *testing.T) {
 	m["DEVICE_STALE_AFTER"] = "1h"
 	if _, err := LoadFrom(env(m)); err == nil {
 		t.Fatal("expected error for DEVICE_STALE_AFTER=1h")
+	}
+}
+
+func TestS3Settings(t *testing.T) {
+	m := base()
+	for k, v := range map[string]string{
+		"STORAGE_DRIVER": "s3", "S3_ENDPOINT": "abc123.r2.cloudflarestorage.com", "S3_REGION": "auto",
+		"S3_BUCKET": "checkin-photos", "S3_ACCESS_KEY_ID": "key", "S3_SECRET_ACCESS_KEY": "secret",
+	} {
+		m[k] = v
+	}
+	c, err := LoadFrom(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.S3UseSSL || c.S3PathStyle || c.S3PresignDownloads || c.S3Region != "auto" {
+		t.Fatalf("unexpected S3 defaults: %+v", c)
+	}
+	for k, v := range map[string]string{"S3_ENDPOINT": "https://s3.amazonaws.com", "S3_BUCKET": "", "STORAGE_DRIVER": "gcs"} {
+		bad := maps.Clone(m)
+		bad[k] = v
+		if _, err := LoadFrom(env(bad)); err == nil {
+			t.Errorf("%s=%q: expected an error", k, v)
+		}
 	}
 }
