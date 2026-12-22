@@ -8,8 +8,9 @@ a local SQLite outbox first and sent to the API later. The API is designed so th
 
 1. **Client-generated IDs.** The app creates the check-in `id` and each photo `id`
    (UUID v7) at creation time, offline. The server never invents these IDs.
-2. **Upsert by ID.** `PUT /checkins/{id}` creates or updates. Retrying a request that
-   already succeeded returns `200` with `"result": "unchanged"`.
+2. **Upsert by ID.** `PUT /checkins/{id}` creates or updates. Sending a check-in whose
+   content matches what the server has (a retry) returns `200` with
+   `"result": "unchanged"`, whatever `base_revision` says.
 3. **Device timestamps are data.** The app sends `client_created_at` (set once) and
    `client_updated_at` (set on every local edit), RFC 3339 with offset, e.g.
    `2026-12-14T08:15:30.123+07:00`. The server also records `server_received_at`.
@@ -56,7 +57,11 @@ Check-ins are editable and keep full history.
 * If they differ (the same user edited on two devices), the edit with the later
   `client_updated_at` wins; the losing version is still saved in
   `checkin_revisions`, so nothing is lost. If the incoming edit is older, the
-  server returns `conflict` with its current copy and the app replaces its local copy.
+  server returns `409 CHECKIN_CONFLICT` (in a batch: `"result": "conflict"`) with its
+  current copy in `server`, and the app replaces its local copy.
+* `GET /checkins/{id}/revisions` lists earlier versions: `reason` is `edited` (replaced
+  by an accepted edit) or `conflict_lost` (an edit that lost and was not applied).
+* `client_created_at` and `template_id` can't change on an edit.
 
 Editing answers never touches photos. New photos may be added during an edit;
 existing photos stay as they are.
@@ -64,9 +69,12 @@ existing photos stay as they are.
 ## Reading back (delta sync)
 
 `GET /api/v1/checkins?updated_since=<server timestamp>&cursor=…` returns check-ins
-changed since the last sync (for example, edits from another device). Store the
-`server_time` from each response and use it as the next `updated_since`; don't use
-the device clock for this.
+changed since the last sync (for example, edits from another device), oldest change
+first. Follow `meta.next_cursor`, keeping the same `updated_since`, until it is `null`.
+Then store `meta.server_time` and use it as the next `updated_since`; don't use the
+device clock for this. `server_time` is set 10 seconds before the request, so a write
+that was still committing isn't missed; the app may receive a check-in it already has,
+and should upsert by `id`.
 
 ## Client checklist (Flutter)
 

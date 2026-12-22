@@ -50,6 +50,13 @@ type Config struct {
 
 	// DevLoginEnabled exposes POST /auth/dev-login (development only).
 	DevLoginEnabled bool
+
+	// CheckinMaxFuture is how far ahead of the server clock a device time may be
+	// before a check-in is rejected with CHECKIN_TIME_IN_FUTURE.
+	CheckinMaxFuture time.Duration
+	// CheckinLateAfter flags check-ins that reach the server this long after
+	// they were created on the device (accepted, but marked received_late).
+	CheckinLateAfter time.Duration
 }
 
 func (c Config) IsProduction() bool { return c.AppEnv == EnvProduction }
@@ -79,6 +86,8 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		GoogleHostedDomains: lower(l.list("GOOGLE_HOSTED_DOMAINS")),
 		SystemAdminEmails:   lower(l.list("SYSTEM_ADMIN_EMAILS")),
 		DevLoginEnabled:     l.boolean("DEV_LOGIN_ENABLED", false),
+		CheckinMaxFuture:    l.duration("CHECKIN_MAX_FUTURE", 5*time.Minute),
+		CheckinLateAfter:    l.duration("CHECKIN_LATE_AFTER", 7*24*time.Hour),
 	}
 	if len(l.errs) > 0 {
 		return Config{}, errors.Join(l.errs...)
@@ -118,6 +127,9 @@ func (c Config) validate() error {
 		if len(c.GoogleClientIDs) == 0 {
 			errs = append(errs, errors.New("GOOGLE_CLIENT_IDS is required in production"))
 		}
+	}
+	if c.CheckinMaxFuture < 0 || c.CheckinLateAfter <= 0 {
+		errs = append(errs, errors.New("CHECKIN_MAX_FUTURE must be 0 or more and CHECKIN_LATE_AFTER positive"))
 	}
 	if c.LogFormat != "json" && c.LogFormat != "text" {
 		errs = append(errs, errors.New(`LOG_FORMAT must be "json" or "text"`))

@@ -88,17 +88,17 @@ Keys that don't belong to the item's type, or that aren't listed, are refused wi
 `VALIDATION_FAILED`. In a PATCH, leaving `options` out keeps them, and `null` or `{}`
 clears them. Items are listed by `sort_order`; a new item without one goes last.
 
-## Check-ins (authenticated) 🔜
+## Check-ins (authenticated)
 
-| Method | Path | Notes |
-|---|---|---|
-| PUT | `/checkins/{id}` | Create or edit (client UUID). See OFFLINE_SYNC.md |
-| POST | `/checkins/sync` | Batch of up to 50 |
-| GET | `/checkins?updated_since=&cursor=&limit=` | My check-ins, delta sync |
-| GET | `/checkins/{id}` | With answers and photos |
-| GET | `/checkins/{id}/revisions` | My edit history |
-| POST | `/checkins/{id}/attachments` | multipart: `id`, `item_id`, `taken_at`, `lat`?, `lng`?, `sha256`, `file`. Write-once |
-| GET | `/attachments/{id}` | Streams the image (local disk) or redirects to a presigned URL (S3) |
+| | Method | Path | Notes |
+|---|---|---|---|
+| ✅ | PUT | `/checkins/{id}` | Create or edit (client UUID). `201` created; `200` with `"result": "updated"` or `"unchanged"`; `409 CHECKIN_CONFLICT`. See OFFLINE_SYNC.md |
+| ✅ | POST | `/checkins/sync` | `{ "checkins": [ { "id", …PUT body } ] }`, up to 50 → `{ "results": [ … ] }` |
+| ✅ | GET | `/checkins?updated_since=&cursor=&limit=` | My check-ins, delta sync. `meta.next_cursor`, `meta.server_time` |
+| ✅ | GET | `/checkins/{id}` | With answers (photos in Phase 4) |
+| ✅ | GET | `/checkins/{id}/revisions` | My edit history, newest first |
+| 🔜 | POST | `/checkins/{id}/attachments` | multipart: `id`, `item_id`, `taken_at`, `lat`?, `lng`?, `sha256`, `file`. Write-once |
+| 🔜 | GET | `/attachments/{id}` | Streams the image (local disk) or redirects to a presigned URL (S3) |
 
 `PUT /checkins/{id}` body:
 
@@ -113,6 +113,28 @@ clears them. Items are listed by `sort_order`; a new item without one goes last.
   "answers": [ { "item_id": "…", "value": true }, { "item_id": "…", "value": "OK" } ]
 }
 ```
+
+Optional headers on `PUT` and `sync`: `X-Device-ID`, `X-App-Version`, and `X-Device-Time`
+(the device clock when the request is sent, RFC 3339), from which the server stores
+`clock_skew_seconds`.
+
+Validation:
+
+* `template_id` must be a template of the user's role (inactive templates are still
+  accepted) and can't change on an edit. `template_version` must be between 1 and the
+  template's current version.
+* **Required items** are enforced only when `template_version` is the current one, so a
+  check-in filled offline against an older version is still accepted. Answers to items
+  archived since are accepted the same way.
+* Values by item type: checkbox `true`/`false`, text a string, number a number within
+  `min`/`max`, select one of `choices` (a list when `multiple`). `null` = unanswered.
+  Photo items take no value (Phase 4 uploads).
+* `location` must be complete, or `422 LOCATION_REQUIRED` lists the missing fields.
+* A device time more than `CHECKIN_MAX_FUTURE` (5 min) ahead → `422 CHECKIN_TIME_IN_FUTURE`.
+  A check-in first received more than `CHECKIN_LATE_AFTER` (7 days) after
+  `client_created_at` is accepted with `received_late: true`.
+* `media_complete` is `false` while the template has a required photo item (or one
+  with `min_count` > 0); Phase 4 sets it once the photos arrive.
 
 ## Notifications (authenticated) 🔜
 
@@ -142,4 +164,7 @@ clears them. Items are listed by `sort_order`; a new item without one goes last.
 | `NOT_FOUND` | 404 | |
 | `CONFLICT` | 409 | Duplicate (e.g. email, role code) |
 | `INTERNAL` | 500 | Logged with `request_id` |
-| planned: `CHECKIN_TIME_IN_FUTURE`, `LOCATION_REQUIRED`, `ATTACHMENT_IMMUTABLE`, `ATTACHMENT_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `APP_UPDATE_REQUIRED` | | |
+| `LOCATION_REQUIRED` | 422 | `details.missing` lists the location fields not sent |
+| `CHECKIN_TIME_IN_FUTURE` | 422 | Fix the device clock |
+| `CHECKIN_CONFLICT` | 409 | Replace the local copy with `details.server` |
+| planned: `ATTACHMENT_IMMUTABLE`, `ATTACHMENT_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `APP_UPDATE_REQUIRED` | | |

@@ -4,8 +4,8 @@ Go (Gin) + PostgreSQL backend for a Flutter field-work app: Google sign-in,
 admin-managed users with one role each, per-role checklist templates, offline-first
 check-ins with GPS and photos, and push notifications.
 
-**Status:** Phases 0–2 are done (foundation, Google login, sessions, users and roles,
-checklist templates).
+**Status:** Phases 0–3 are done (foundation, Google login, sessions, users and roles,
+checklist templates, check-ins with offline sync).
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ## Quick start (Docker)
@@ -65,6 +65,8 @@ All configuration is through environment variables. See [.env.example](.env.exam
 | `DEV_LOGIN_ENABLED` | `false` | Local testing only |
 | `TRUSTED_PROXIES` | none | CIDRs of your load balancer (for client IP) |
 | `LOG_LEVEL` / `LOG_FORMAT` | `info` / `json` | |
+| `CHECKIN_MAX_FUTURE` | `5m` | Device times further ahead are rejected |
+| `CHECKIN_LATE_AFTER` | `168h` | Check-ins received later than this are flagged `received_late` |
 
 ## Commands
 
@@ -102,5 +104,6 @@ internal/audit/       audit log
 internal/auth/        Google verify, JWT, refresh tokens, middleware, handlers
 internal/user/        users & roles
 internal/checklist/   checklist templates & items (versioned)
+internal/checkin/     check-ins: upsert, batch sync, revisions, delta sync
 internal/httpserver/  router + middleware
 ```

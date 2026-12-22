@@ -806,6 +806,168 @@
           }
         }
       ]
+    },
+    {
+      "name": "checkins",
+      "item": [
+        {
+          "name": "My check-ins changed since a time (delta sync)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/checkins?limit=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkins"
+              ],
+              "query": [
+                {
+                  "key": "updated_since",
+                  "value": "",
+                  "description": "RFC 3339 time from a previous meta.server_time",
+                  "disabled": true
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "meta.next_cursor of the previous page",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "Page size (max 200)"
+                }
+              ]
+            },
+            "description": "Check-ins changed after updated_since, oldest change first. Follow meta.next_cursor (keeping updated_since) until it is null, then store meta.server_time and send it as updated_since next time; never use the device clock for this. Without updated_since, returns all."
+          }
+        },
+        {
+          "name": "Send a batch of check-ins",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/checkins/sync",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkins",
+                "sync"
+              ]
+            },
+            "description": "Up to 50 check-ins, each applied as PUT /checkins/{id} would be, in order. One result per item: created, updated, unchanged, conflict (with the server's copy) or rejected (with the error). A rejected item doesn't stop the others.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"checkins\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get one of my check-ins",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/checkins/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Check-in ID (UUID)"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create or edit a check-in",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/checkins/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Check-in ID (client-generated UUID)"
+                }
+              ]
+            },
+            "description": "The client generates the id (UUID v7). Sending the same check-in again returns 200 with result \"unchanged\". Send base_revision = the revision last seen (0 for new). An edit older than the server's copy returns 409 CHECKIN_CONFLICT with the server's copy in error.details.server; the losing edit is kept in the revision history. Optional headers: X-Device-ID, X-App-Version, X-Device-Time (the device clock at sending, RFC 3339).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": \"\",\n  \"base_revision\": \"\",\n  \"client_created_at\": \"\",\n  \"client_updated_at\": \"\",\n  \"location\": \"\",\n  \"note\": \"\",\n  \"template_id\": \"\",\n  \"template_version\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Edit history of one of my check-ins",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/checkins/:id/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "checkins",
+                ":id",
+                "revisions"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Check-in ID (UUID)"
+                }
+              ]
+            },
+            "description": "Earlier versions, newest first. reason \"edited\" = a version an accepted edit replaced; \"conflict_lost\" = an edit that arrived older than the server's copy and was not applied."
+          }
+        }
+      ]
     }
   ]
 }
