@@ -1,10 +1,12 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/yourorg/checkin-api/internal/apperr"
 	"github.com/yourorg/checkin-api/internal/db"
@@ -66,6 +68,7 @@ func device(c *gin.Context, id string) Device {
 //	@Failure		400		{object}	apperr.Response	"BAD_REQUEST"
 //	@Failure		401		{object}	apperr.Response	"INVALID_GOOGLE_TOKEN"
 //	@Failure		403		{object}	apperr.Response	"NOT_PROVISIONED, ACCOUNT_DISABLED or ACCOUNT_MISMATCH"
+//	@Failure		429		{object}	apperr.Response	"RATE_LIMITED (see Retry-After)"
 //	@Router			/auth/google [post]
 func (h *Handler) google(c *gin.Context) {
 	var req googleReq
@@ -92,6 +95,7 @@ func (h *Handler) google(c *gin.Context) {
 //	@Success		200		{object}	tokenPairResponse
 //	@Failure		400		{object}	apperr.Response	"BAD_REQUEST"
 //	@Failure		403		{object}	apperr.Response	"NOT_PROVISIONED or ACCOUNT_DISABLED"
+//	@Failure		429		{object}	apperr.Response	"RATE_LIMITED (see Retry-After)"
 //	@Router			/auth/dev-login [post]
 func (h *Handler) devLogin(c *gin.Context) {
 	var req devLoginReq
@@ -119,6 +123,7 @@ func (h *Handler) devLogin(c *gin.Context) {
 //	@Failure		400		{object}	apperr.Response	"BAD_REQUEST"
 //	@Failure		401		{object}	apperr.Response	"INVALID_TOKEN, REFRESH_TOKEN_EXPIRED or REFRESH_TOKEN_REUSED (whole session family revoked)"
 //	@Failure		403		{object}	apperr.Response	"ACCOUNT_DISABLED"
+//	@Failure		429		{object}	apperr.Response	"RATE_LIMITED (see Retry-After)"
 //	@Router			/auth/refresh [post]
 func (h *Handler) refresh(c *gin.Context) {
 	var req refreshReq
@@ -143,6 +148,7 @@ func (h *Handler) refresh(c *gin.Context) {
 //	@Param			body	body	refreshReq	true	"Refresh token whose session to end (device_id is ignored). Unknown tokens are ignored."
 //	@Success		204
 //	@Failure		400	{object}	apperr.Response	"BAD_REQUEST"
+//	@Failure		429	{object}	apperr.Response	"RATE_LIMITED (see Retry-After)"
 //	@Router			/auth/logout [post]
 func (h *Handler) logout(c *gin.Context) {
 	var req refreshReq
@@ -157,10 +163,16 @@ func (h *Handler) logout(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// RequireAuth validates the Bearer access token and loads the current user from
-// the database on every request, so disabling a user or changing their role
-// takes effect immediately.
-func RequireAuth(tokens *Tokens, users user.Repo) gin.HandlerFunc {
+// SessionChecker tells whether a session is still active (*Service does).
+type SessionChecker interface {
+	SessionActive(ctx context.Context, id uuid.UUID) (bool, error)
+}
+
+// RequireAuth validates the Bearer access token, checks its session hasn't
+// ended, and loads the current user from the database on every request, so
+// logging out, disabling a user or changing their role takes effect immediately.
+
+func RequireAuth(tokens *Tokens, users user.Repo, sessions SessionChecker) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		h := c.GetHeader("Authorization")
 		raw, ok := strings.CutPrefix(h, "Bearer ")
@@ -168,12 +180,24 @@ func RequireAuth(tokens *Tokens, users user.Repo) gin.HandlerFunc {
 			apperr.Respond(c, apperr.ErrUnauthenticated)
 			return
 		}
-		id, err := tokens.Parse(raw)
+		sub, err := tokens.Parse(raw)
 		if err != nil {
 			apperr.Respond(c, err)
 			return
 		}
-		u, err := users.GetByID(c.Request.Context(), id)
+		if sub.SessionID != uuid.Nil {
+			ok, err := sessions.SessionActive(c.Request.Context(), sub.SessionID)
+			if err != nil {
+				apperr.Respond(c, err)
+				return
+			}
+			if !ok {
+				apperr.Respond(c, errSessionEnded)
+				return
+			}
+			c.Set(sessionKey, sub.SessionID)
+		}
+		u, err := users.GetByID(c.Request.Context(), sub.UserID)
 		if db.IsNotFound(err) {
 			apperr.Respond(c, apperr.ErrInvalidToken)
 			return

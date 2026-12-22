@@ -59,9 +59,12 @@ type Template struct {
 	Description string    `json:"description"`
 	Version     int       `json:"version"`
 	IsActive    bool      `json:"is_active"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	Items       []Item    `json:"items"`
+	// Geofence: check-ins are expected at a site, and are flagged
+	// geofence_status=outside when not (never rejected).
+	Geofence  bool      `json:"geofence"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Items     []Item    `json:"items"`
 }
 
 type Item struct {

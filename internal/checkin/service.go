@@ -16,6 +16,7 @@ import (
 	"github.com/yourorg/checkin-api/internal/apperr"
 	"github.com/yourorg/checkin-api/internal/checklist"
 	"github.com/yourorg/checkin-api/internal/db"
+	"github.com/yourorg/checkin-api/internal/site"
 	"github.com/yourorg/checkin-api/internal/storage"
 	"github.com/yourorg/checkin-api/internal/user"
 )
@@ -30,13 +31,14 @@ type Service struct {
 	pool       *pgxpool.Pool
 	repo       Repo
 	checklists checklist.Repo
+	sites      site.Repo
 	store      storage.Storage
 	cfg        Config
 	now        func() time.Time
 }
 
 func NewService(pool *pgxpool.Pool, store storage.Storage, cfg Config) *Service {
-	return &Service{pool: pool, repo: NewRepo(pool), checklists: checklist.NewRepo(pool), store: store, cfg: cfg, now: time.Now}
+	return &Service{pool: pool, repo: NewRepo(pool), checklists: checklist.NewRepo(pool), sites: site.NewRepo(pool), store: store, cfg: cfg, now: time.Now}
 }
 
 // hydrate loads the answers and photos of every check-in in cs.
@@ -114,6 +116,9 @@ func (s *Service) put(ctx context.Context, tx pgx.Tx, actor *user.User, id uuid.
 		}
 		apply(c, next)
 		c.MediaComplete = mediaComplete(tmpl.Items, nil) // photos come after the check-in
+		if err := s.locate(ctx, tx, c, tmpl.Geofence); err != nil {
+			return "", nil, err
+		}
 		if err := repo.Insert(ctx, c); err != nil {
 			return "", nil, err
 		}
@@ -154,6 +159,9 @@ func (s *Service) put(ctx context.Context, tx pgx.Tx, actor *user.User, id uuid.
 		c.MediaComplete = mediaComplete(tmpl.Items, counts) // edits never touch photos
 		c.ClockSkewSeconds = skew
 		c.DeviceID, c.AppVersion = meta.DeviceID, meta.AppVersion
+		if err := s.locate(ctx, tx, &c, tmpl.Geofence); err != nil {
+			return "", nil, err
+		}
 		if err := repo.Update(ctx, &c); err != nil {
 			return "", nil, err
 		}
@@ -191,6 +199,22 @@ func (s *Service) template(ctx context.Context, q db.Querier, id uuid.UUID, acto
 		return nil, err
 	}
 	return &ts[0], nil
+}
+
+// locate records which active site c's location is at, and its geofence
+// status. Being outside is flagged, never rejected: drivers check in where
+// they are.
+func (s *Service) locate(ctx context.Context, q db.Querier, c *Checkin, geofence bool) error {
+	sites, err := s.sites.WithQ(q).List(ctx, true)
+	if err != nil {
+		return err
+	}
+	m := site.Locate(sites, c.Location.Lat, c.Location.Lng, c.Location.AccuracyM)
+	c.Site, c.SiteDistanceM, c.GeofenceStatus = nil, m.DistanceM, m.Status(geofence)
+	if m.Site != nil {
+		c.Site = &SiteRef{ID: m.Site.ID, Name: m.Site.Name}
+	}
+	return nil
 }
 
 func apply(c *Checkin, n *content) {

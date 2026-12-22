@@ -8,6 +8,308 @@
     },
     "basePath": "/api/v1",
     "paths": {
+        "/admin/audit-logs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Who changed what, newest first. Filters combine.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Audit log",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User who acted",
+                        "name": "actor_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "e.g. user.update, notification.send",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "e.g. user, checklist_template, site",
+                        "name": "entity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "ID of the entity",
+                        "name": "entity_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "meta.next_cursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/audit.listResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/checkins": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Everyone's check-ins, newest first by device time (client_created_at), with answers and photos. format=csv downloads all matches (from and to required, at most 93 days; answers in one column as \"label: value\" pairs).",
+                "produces": [
+                    "application/json",
+                    "text/csv"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Search check-ins",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Role code (the user's role now)",
+                        "name": "role",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "template_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Site ID",
+                        "name": "site_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "not_required, inside or outside",
+                        "name": "geofence_status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only mocked GPS",
+                        "name": "mocked",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only received_late",
+                        "name": "late",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "From (RFC 3339 or YYYY-MM-DD, inclusive)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "To (RFC 3339 exclusive, or YYYY-MM-DD inclusive)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "meta.next_cursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "csv to download",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.adminListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/checkins/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get any check-in",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Check-in ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.checkinResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/checkins/{id}/revisions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Earlier versions, newest first (see GET /checkins/{id}/revisions).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Edit history of any check-in",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Check-in ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/checkin.revisionListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/notifications": {
             "post": {
                 "security": [
@@ -48,6 +350,174 @@
                         "description": "BAD_REQUEST",
                         "schema": {
                             "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/reports/completion": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For each local date and running schedule: how many active users of its role were done on time, late, missed, or are still pending. Uses the schedules and users as they are now. format=csv downloads it.",
+                "produces": [
+                    "application/json",
+                    "text/csv"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Completion report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First local date YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last local date YYYY-MM-DD (at most 92 days)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Role code",
+                        "name": "role",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "template_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this user",
+                        "name": "user_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "csv to download",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/schedule.completionResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/reports/missed": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every scheduled check-in an active user missed between two local dates. format=csv downloads it.",
+                "produces": [
+                    "application/json",
+                    "text/csv"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Missed check-ins",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "First local date YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last local date YYYY-MM-DD (at most 92 days)",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Role code",
+                        "name": "role",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "template_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only this user",
+                        "name": "user_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "csv to download",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/schedule.missedResponse"
                         }
                     },
                     "401": {
@@ -214,6 +684,478 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/user.roleResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/schedules": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List schedules",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template ID",
+                        "name": "template_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Role code",
+                        "name": "role",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/schedule.schedulesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Makes a template due for every active user of its role. Times are each user's local time. Defaults: every day, opens_at 00:00, remind_before_minutes 30 (0 = no reminder), grace_minutes 60, notify_missed true. Reminders and missed-check-in notifications are sent once per user and day.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Create a schedule",
+                "parameters": [
+                    {
+                        "description": "Schedule (template_id and due_at required)",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/schedule.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/schedule.scheduleResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/schedules/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get a schedule",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Schedule ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/schedule.scheduleResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only the fields sent are changed; template_id can't be. Set is_active to false to stop a schedule (it then leaves reports too).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update a schedule",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Schedule ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/schedule.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/schedule.scheduleResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/sites": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "List sites",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "Only active sites",
+                        "name": "active",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/site.sitesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "name, lat, lng and radius_m (10–50000 m) are required. Check-ins against templates with geofence=true are flagged outside when they are further than radius_m (plus GPS accuracy, up to radius_m) from every active site.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Create a site",
+                "parameters": [
+                    {
+                        "description": "Site",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/site.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/site.siteResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "BAD_REQUEST",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/sites/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get a site",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/site.siteResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "ACCOUNT_DISABLED or FORBIDDEN (not system_admin)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Only the fields sent are changed. Sites are never deleted: set is_active to false. Check-ins already saved keep the site and geofence_status worked out when they were saved.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Update a site",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Site ID (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/site.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/site.siteResponse"
                         }
                     },
                     "400": {
@@ -989,6 +1931,26 @@
                 }
             }
         },
+        "/app/config": {
+            "get": {
+                "description": "Call on every app start, before login. Compare min_supported_version with the app's own version and block the app with an update screen when it is older. server_time lets the app warn about a wrong device clock.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "app"
+                ],
+                "summary": "App configuration",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.configResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/attachments/{id}": {
             "get": {
                 "security": [
@@ -1092,6 +2054,12 @@
                         "schema": {
                             "$ref": "#/definitions/apperr.Response"
                         }
+                    },
+                    "429": {
+                        "description": "RATE_LIMITED (see Retry-After)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
                     }
                 }
             }
@@ -1144,6 +2112,12 @@
                         "schema": {
                             "$ref": "#/definitions/apperr.Response"
                         }
+                    },
+                    "429": {
+                        "description": "RATE_LIMITED (see Retry-After)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
                     }
                 }
             }
@@ -1175,6 +2149,12 @@
                     },
                     "400": {
                         "description": "BAD_REQUEST",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "429": {
+                        "description": "RATE_LIMITED (see Retry-After)",
                         "schema": {
                             "$ref": "#/definitions/apperr.Response"
                         }
@@ -1227,6 +2207,12 @@
                     },
                     "403": {
                         "description": "ACCOUNT_DISABLED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "429": {
+                        "description": "RATE_LIMITED (see Retry-After)",
                         "schema": {
                             "$ref": "#/definitions/apperr.Response"
                         }
@@ -1626,6 +2612,12 @@
                         "schema": {
                             "$ref": "#/definitions/apperr.Response"
                         }
+                    },
+                    "429": {
+                        "description": "RATE_LIMITED (see Retry-After)",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
                     }
                 }
             }
@@ -1827,6 +2819,182 @@
                 }
             }
         },
+        "/me/schedule": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The current user's scheduled check-ins for a date in their time zone, by due time. A check-in of the template made between opens_at and due_at is done; until closes_at it is late; after that the day is missed. Pending statuses: upcoming (not open yet), open, overdue (past due_at, before closes_at).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "me"
+                ],
+                "summary": "What is due today",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Local date YYYY-MM-DD (default today)",
+                        "name": "date",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/schedule.dayResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "422": {
+                        "description": "VALIDATION_FAILED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/me/sessions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Apps signed in to this account, most recently used first. current marks the one making the request.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "me"
+                ],
+                "summary": "My sessions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auth.sessionsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ends every session of this account except the one making the request.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "me"
+                ],
+                "summary": "Sign out everywhere else",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auth.revokedResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/me/sessions/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Signs that app out: its refresh token and access tokens stop working at once, and its push registration is removed. Ending the current session is the same as logging out.",
+                "tags": [
+                    "me"
+                ],
+                "summary": "End a session",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Session id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "NOT_FOUND: not one of your active sessions",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/me/sites": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The sites check-ins are expected at, so the app can warn before saving a check-in for a geofence template away from all of them. The server decides geofence_status when the check-in is saved.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "me"
+                ],
+                "summary": "Active sites",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/site.sitesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED, INVALID_TOKEN or TOKEN_EXPIRED",
+                        "schema": {
+                            "$ref": "#/definitions/apperr.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/me/templates": {
             "get": {
                 "security": [
@@ -2019,6 +3187,69 @@
         }
     },
     "definitions": {
+        "app.Config": {
+            "type": "object",
+            "properties": {
+                "features": {
+                    "$ref": "#/definitions/app.Features"
+                },
+                "latest_version": {
+                    "type": "string"
+                },
+                "limits": {
+                    "$ref": "#/definitions/app.Limits"
+                },
+                "min_supported_version": {
+                    "description": "\"\" when there is no minimum",
+                    "type": "string"
+                },
+                "server_time": {
+                    "type": "string"
+                },
+                "update_urls": {
+                    "$ref": "#/definitions/app.UpdateURLs"
+                }
+            }
+        },
+        "app.Features": {
+            "type": "object",
+            "properties": {
+                "push": {
+                    "description": "false: pushes are only logged; rely on the inbox",
+                    "type": "boolean"
+                }
+            }
+        },
+        "app.Limits": {
+            "type": "object",
+            "properties": {
+                "max_upload_bytes": {
+                    "type": "integer"
+                },
+                "sync_batch_max": {
+                    "type": "integer"
+                }
+            }
+        },
+        "app.UpdateURLs": {
+            "type": "object",
+            "properties": {
+                "android": {
+                    "type": "string"
+                },
+                "ios": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.configResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/app.Config"
+                }
+            }
+        },
         "apperr.Error": {
             "type": "object",
             "properties": {
@@ -2036,6 +3267,91 @@
             "properties": {
                 "error": {
                     "$ref": "#/definitions/apperr.Error"
+                }
+            }
+        },
+        "audit.Actor": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "audit.Entry": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "actor": {
+                    "$ref": "#/definitions/audit.Actor"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "data": {
+                    "type": "object"
+                },
+                "entity": {
+                    "type": "string"
+                },
+                "entity_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "audit.listResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/audit.Entry"
+                    }
+                },
+                "meta": {
+                    "type": "object",
+                    "properties": {
+                        "next_cursor": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "auth.Session": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "sign-in time",
+                    "type": "string"
+                },
+                "current": {
+                    "description": "the session making this request",
+                    "type": "boolean"
+                },
+                "device_id": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_active_at": {
+                    "description": "last token refresh",
+                    "type": "string"
+                },
+                "user_agent": {
+                    "type": "string"
                 }
             }
         },
@@ -2104,11 +3420,129 @@
                 }
             }
         },
+        "auth.revokedResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "object",
+                    "properties": {
+                        "revoked": {
+                            "type": "integer"
+                        }
+                    }
+                }
+            }
+        },
+        "auth.sessionsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/auth.Session"
+                    }
+                }
+            }
+        },
         "auth.tokenPairResponse": {
             "type": "object",
             "properties": {
                 "data": {
                     "$ref": "#/definitions/auth.TokenPair"
+                }
+            }
+        },
+        "checkin.AdminCheckin": {
+            "type": "object",
+            "properties": {
+                "answers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.Answer"
+                    }
+                },
+                "app_version": {
+                    "type": "string"
+                },
+                "attachments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.Attachment"
+                    }
+                },
+                "client_created_at": {
+                    "type": "string"
+                },
+                "client_updated_at": {
+                    "type": "string"
+                },
+                "clock_skew_seconds": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "device_id": {
+                    "type": "string"
+                },
+                "geofence_status": {
+                    "type": "string",
+                    "enum": [
+                        "not_required",
+                        "inside",
+                        "outside"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "location": {
+                    "$ref": "#/definitions/checkin.Location"
+                },
+                "media_complete": {
+                    "type": "boolean"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "received_late": {
+                    "type": "boolean"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "server_received_at": {
+                    "type": "string"
+                },
+                "site": {
+                    "description": "Site is the nearest active site containing the location, when saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/checkin.SiteRef"
+                        }
+                    ]
+                },
+                "site_distance_m": {
+                    "description": "SiteDistanceM is metres to the nearest active site; null if there are none.",
+                    "type": "number"
+                },
+                "template": {
+                    "$ref": "#/definitions/checkin.TemplateRef"
+                },
+                "template_id": {
+                    "type": "string"
+                },
+                "template_version": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user": {
+                    "$ref": "#/definitions/checkin.UserRef"
+                },
+                "user_id": {
+                    "type": "string"
                 }
             }
         },
@@ -2214,6 +3648,14 @@
                 "device_id": {
                     "type": "string"
                 },
+                "geofence_status": {
+                    "type": "string",
+                    "enum": [
+                        "not_required",
+                        "inside",
+                        "outside"
+                    ]
+                },
                 "id": {
                     "type": "string"
                 },
@@ -2234,6 +3676,18 @@
                 },
                 "server_received_at": {
                     "type": "string"
+                },
+                "site": {
+                    "description": "Site is the nearest active site containing the location, when saved.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/checkin.SiteRef"
+                        }
+                    ]
+                },
+                "site_distance_m": {
+                    "description": "SiteDistanceM is metres to the nearest active site; null if there are none.",
+                    "type": "number"
                 },
                 "template_id": {
                     "type": "string"
@@ -2363,6 +3817,17 @@
                 }
             }
         },
+        "checkin.SiteRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "checkin.SyncItem": {
             "type": "object",
             "properties": {
@@ -2433,6 +3898,54 @@
                             "$ref": "#/definitions/checkin.Checkin"
                         }
                     ]
+                }
+            }
+        },
+        "checkin.TemplateRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "checkin.UserRef": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "description": "role code now",
+                    "type": "string"
+                }
+            }
+        },
+        "checkin.adminListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/checkin.AdminCheckin"
+                    }
+                },
+                "meta": {
+                    "type": "object",
+                    "properties": {
+                        "next_cursor": {
+                            "type": "string"
+                        }
+                    }
                 }
             }
         },
@@ -2533,6 +4046,10 @@
             "properties": {
                 "description": {
                     "type": "string"
+                },
+                "geofence": {
+                    "description": "check-ins expected at a site",
+                    "type": "boolean"
                 },
                 "is_active": {
                     "description": "default true",
@@ -2672,6 +4189,10 @@
                 "description": {
                     "type": "string"
                 },
+                "geofence": {
+                    "description": "Geofence: check-ins are expected at a site, and are flagged\ngeofence_status=outside when not (never rejected).",
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -2723,6 +4244,9 @@
             "properties": {
                 "description": {
                     "type": "string"
+                },
+                "geofence": {
+                    "type": "boolean"
                 },
                 "is_active": {
                     "type": "boolean"
@@ -2942,6 +4466,392 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/notify.SendResult"
+                }
+            }
+        },
+        "schedule.Completion": {
+            "type": "object",
+            "properties": {
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/schedule.CompletionRow"
+                    }
+                },
+                "totals": {
+                    "$ref": "#/definitions/schedule.Counts"
+                }
+            }
+        },
+        "schedule.CompletionRow": {
+            "type": "object",
+            "properties": {
+                "completion_rate": {
+                    "description": "CompletionRate is (done + late) / finished occurrences; null when none have finished.",
+                    "type": "number"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "done": {
+                    "type": "integer"
+                },
+                "due_at": {
+                    "description": "HH:MM local",
+                    "type": "string"
+                },
+                "expected": {
+                    "type": "integer"
+                },
+                "late": {
+                    "type": "integer"
+                },
+                "missed": {
+                    "type": "integer"
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "role": {
+                    "$ref": "#/definitions/schedule.RoleRef"
+                },
+                "schedule_id": {
+                    "type": "string"
+                },
+                "template": {
+                    "$ref": "#/definitions/schedule.TemplateRef"
+                }
+            }
+        },
+        "schedule.Counts": {
+            "type": "object",
+            "properties": {
+                "completion_rate": {
+                    "description": "CompletionRate is (done + late) / finished occurrences; null when none have finished.",
+                    "type": "number"
+                },
+                "done": {
+                    "type": "integer"
+                },
+                "expected": {
+                    "type": "integer"
+                },
+                "late": {
+                    "type": "integer"
+                },
+                "missed": {
+                    "type": "integer"
+                },
+                "pending": {
+                    "type": "integer"
+                }
+            }
+        },
+        "schedule.Due": {
+            "type": "object",
+            "properties": {
+                "checked_in_at": {
+                    "type": "string"
+                },
+                "checkin_id": {
+                    "type": "string"
+                },
+                "closes_at": {
+                    "type": "string"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "due_at": {
+                    "type": "string"
+                },
+                "opens_at": {
+                    "type": "string"
+                },
+                "schedule_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "upcoming",
+                        "open",
+                        "overdue",
+                        "done",
+                        "late",
+                        "missed"
+                    ]
+                },
+                "template": {
+                    "$ref": "#/definitions/schedule.TemplateRef"
+                }
+            }
+        },
+        "schedule.Input": {
+            "type": "object",
+            "properties": {
+                "days_of_week": {
+                    "description": "default every day",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "due_at": {
+                    "description": "required",
+                    "type": "string"
+                },
+                "grace_minutes": {
+                    "description": "default 60",
+                    "type": "integer"
+                },
+                "is_active": {
+                    "description": "default true",
+                    "type": "boolean"
+                },
+                "notify_missed": {
+                    "description": "default true",
+                    "type": "boolean"
+                },
+                "opens_at": {
+                    "description": "default 00:00",
+                    "type": "string"
+                },
+                "remind_before_minutes": {
+                    "description": "default 30; 0 = no reminder",
+                    "type": "integer"
+                },
+                "template_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "schedule.MissedRow": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "due_at": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/schedule.RoleRef"
+                },
+                "schedule_id": {
+                    "type": "string"
+                },
+                "template": {
+                    "$ref": "#/definitions/schedule.TemplateRef"
+                },
+                "user": {
+                    "$ref": "#/definitions/schedule.UserRef"
+                }
+            }
+        },
+        "schedule.RoleRef": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "schedule.Schedule": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "days_of_week": {
+                    "description": "ISO: 1 = Monday … 7 = Sunday",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "due_at": {
+                    "description": "HH:MM, user's local time",
+                    "type": "string"
+                },
+                "grace_minutes": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "notify_missed": {
+                    "type": "boolean"
+                },
+                "opens_at": {
+                    "description": "HH:MM, user's local time",
+                    "type": "string"
+                },
+                "remind_before_minutes": {
+                    "type": "integer"
+                },
+                "role": {
+                    "$ref": "#/definitions/schedule.RoleRef"
+                },
+                "template": {
+                    "$ref": "#/definitions/schedule.TemplateRef"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "schedule.TemplateRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "schedule.UserRef": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "schedule.completionResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/schedule.Completion"
+                }
+            }
+        },
+        "schedule.dayResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/schedule.Due"
+                    }
+                }
+            }
+        },
+        "schedule.missedResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/schedule.MissedRow"
+                    }
+                }
+            }
+        },
+        "schedule.scheduleResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/schedule.Schedule"
+                }
+            }
+        },
+        "schedule.schedulesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/schedule.Schedule"
+                    }
+                }
+            }
+        },
+        "site.Input": {
+            "type": "object",
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
+                },
+                "lat": {
+                    "type": "number"
+                },
+                "lng": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "radius_m": {
+                    "type": "number"
+                }
+            }
+        },
+        "site.Site": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "lat": {
+                    "type": "number"
+                },
+                "lng": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "radius_m": {
+                    "type": "number"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "site.siteResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/site.Site"
+                }
+            }
+        },
+        "site.sitesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/site.Site"
+                    }
                 }
             }
         },

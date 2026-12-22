@@ -46,13 +46,14 @@ type Handler struct{ svc *Service }
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
 // Register mounts the check-in routes on an authenticated group.
-func (h *Handler) Register(g *gin.RouterGroup) {
+// uploadLimit runs before photo uploads (rate limiting).
+func (h *Handler) Register(g *gin.RouterGroup, uploadLimit ...gin.HandlerFunc) {
 	g.GET("/checkins", h.list)
 	g.POST("/checkins/sync", h.sync)
 	g.PUT("/checkins/:id", h.put)
 	g.GET("/checkins/:id", h.get)
 	g.GET("/checkins/:id/revisions", h.revisions)
-	g.POST("/checkins/:id/attachments", h.upload)
+	g.POST("/checkins/:id/attachments", append(uploadLimit, h.upload)...)
 	g.GET("/attachments/:id", h.download)
 }
 

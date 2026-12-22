@@ -4,8 +4,10 @@ Go (Gin) + PostgreSQL backend for a Flutter field-work app: Google sign-in,
 admin-managed users with one role each, per-role checklist templates, offline-first
 check-ins with GPS and photos, and push notifications.
 
-**Status:** Phases 0–5 are done (foundation, Google login, sessions, users and roles,
-checklist templates, check-ins with offline sync, photos, notifications).
+**Status:** Phases 0–6 are done (foundation, Google login, sessions, users and roles,
+checklist templates, check-ins with offline sync, photos, notifications, and the mobile
+extras: force update, schedules and reminders, geofence, reports and CSV, session
+management, rate limiting).
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ## Quick start (Docker)
@@ -72,6 +74,10 @@ All configuration is through environment variables. See [.env.example](.env.exam
 | `MAX_UPLOAD_BYTES` | `10485760` | Largest photo accepted |
 | `FCM_CREDENTIALS_FILE` | | Firebase service account key. Empty: pushes are logged, not sent |
 | `DEVICE_STALE_AFTER` | `6480h` | Devices not registered for this long are removed |
+| `APP_MIN_VERSION` / `APP_LATEST_VERSION` | | Force update: older `X-App-Version` gets `426 APP_UPDATE_REQUIRED`. Empty: no minimum |
+| `APP_UPDATE_URL_ANDROID` / `APP_UPDATE_URL_IOS` | | Store links returned with the versions |
+| `RATE_LIMIT_AUTH_PER_MINUTE` | `20` | `/auth/*` per client IP; `0` turns it off |
+| `RATE_LIMIT_UPLOADS_PER_MINUTE` | `120` | Photo uploads per user; `0` turns it off |
 
 ## Commands
 
@@ -112,5 +118,9 @@ internal/checklist/   checklist templates & items (versioned)
 internal/checkin/     check-ins: upsert, batch sync, revisions, delta sync, photos
 internal/storage/     file storage (local disk driver)
 internal/notify/      devices, inbox, FCM push via River jobs
+internal/site/        sites and the geofence check
+internal/schedule/    schedules, reminder job, completion and missed reports
+internal/app/         GET /app/config and the force-update check
+internal/csvout/      CSV downloads
 internal/httpserver/  router + middleware
 ```

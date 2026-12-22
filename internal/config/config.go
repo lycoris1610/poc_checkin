@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -73,6 +74,18 @@ type Config struct {
 	// DeviceStaleAfter removes devices that haven't registered for this long
 	// (FCM treats tokens as stale after about 270 days).
 	DeviceStaleAfter time.Duration
+
+	// AppMinVersion: requests with an older X-App-Version get 426
+	// APP_UPDATE_REQUIRED. Empty: no minimum. AppLatestVersion is only reported.
+	AppMinVersion       string
+	AppLatestVersion    string
+	AppUpdateURLAndroid string
+	AppUpdateURLIOS     string
+
+	// RateLimitAuthPerMinute limits /auth/* per client IP; RateLimitUploadsPerMinute
+	// limits photo uploads per user. 0 turns a limit off.
+	RateLimitAuthPerMinute    int
+	RateLimitUploadsPerMinute int
 }
 
 func (c Config) IsProduction() bool { return c.AppEnv == EnvProduction }
@@ -109,6 +122,13 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		MaxUploadBytes:      l.integer("MAX_UPLOAD_BYTES", 10<<20),
 		FCMCredentialsFile:  l.str("FCM_CREDENTIALS_FILE", ""),
 		DeviceStaleAfter:    l.duration("DEVICE_STALE_AFTER", 270*24*time.Hour),
+		AppMinVersion:       l.str("APP_MIN_VERSION", ""),
+		AppLatestVersion:    l.str("APP_LATEST_VERSION", ""),
+		AppUpdateURLAndroid: l.str("APP_UPDATE_URL_ANDROID", ""),
+		AppUpdateURLIOS:     l.str("APP_UPDATE_URL_IOS", ""),
+
+		RateLimitAuthPerMinute:    int(l.integer("RATE_LIMIT_AUTH_PER_MINUTE", 20)),
+		RateLimitUploadsPerMinute: int(l.integer("RATE_LIMIT_UPLOADS_PER_MINUTE", 120)),
 	}
 	if len(l.errs) > 0 {
 		return Config{}, errors.Join(l.errs...)
@@ -161,11 +181,22 @@ func (c Config) validate() error {
 	if c.DeviceStaleAfter < 24*time.Hour {
 		errs = append(errs, errors.New("DEVICE_STALE_AFTER must be at least 24h"))
 	}
+	for key, v := range map[string]string{"APP_MIN_VERSION": c.AppMinVersion, "APP_LATEST_VERSION": c.AppLatestVersion} {
+		if v != "" && !versionRe.MatchString(v) {
+			errs = append(errs, fmt.Errorf("%s: %q is not a version like 1.4.2", key, v))
+		}
+	}
+	if c.RateLimitAuthPerMinute < 0 || c.RateLimitUploadsPerMinute < 0 {
+		errs = append(errs, errors.New("RATE_LIMIT_* must be 0 (off) or more"))
+	}
 	if c.LogFormat != "json" && c.LogFormat != "text" {
 		errs = append(errs, errors.New(`LOG_FORMAT must be "json" or "text"`))
 	}
 	return errors.Join(errs...)
 }
+
+// versionRe matches the versions APP_MIN_VERSION accepts: 1, 1.4 or 1.4.2.
+var versionRe = regexp.MustCompile(`^\d{1,6}(\.\d{1,6}){0,2}$`)
 
 type loader struct {
 	lookup func(string) (string, bool)

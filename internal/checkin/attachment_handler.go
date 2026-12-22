@@ -50,6 +50,7 @@ const multipartOverhead = 1 << 20
 //	@Failure		413			{object}	apperr.Response		"ATTACHMENT_TOO_LARGE"
 //	@Failure		415			{object}	apperr.Response		"UNSUPPORTED_MEDIA_TYPE"
 //	@Failure		422			{object}	apperr.Response		"VALIDATION_FAILED or CHECKIN_TIME_IN_FUTURE"
+//	@Failure		429			{object}	apperr.Response		"RATE_LIMITED (see Retry-After)"
 //	@Router			/checkins/{id}/attachments [post]
 func (h *Handler) upload(c *gin.Context) {
 	checkinID, ok := pathUUID(c)

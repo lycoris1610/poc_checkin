@@ -10,12 +10,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/yourorg/checkin-api/internal/app"
 	"github.com/yourorg/checkin-api/internal/apperr"
+	"github.com/yourorg/checkin-api/internal/audit"
 	"github.com/yourorg/checkin-api/internal/auth"
 	"github.com/yourorg/checkin-api/internal/checkin"
 	"github.com/yourorg/checkin-api/internal/checklist"
 	"github.com/yourorg/checkin-api/internal/config"
 	"github.com/yourorg/checkin-api/internal/notify"
+	"github.com/yourorg/checkin-api/internal/schedule"
+	"github.com/yourorg/checkin-api/internal/site"
 	"github.com/yourorg/checkin-api/internal/user"
 )
 
@@ -28,6 +32,11 @@ type Deps struct {
 	ChecklistHandler *checklist.Handler
 	CheckinHandler   *checkin.Handler
 	NotifyHandler    *notify.Handler
+	SiteHandler      *site.Handler
+	ScheduleHandler  *schedule.Handler
+	AuditHandler     *audit.Handler
+	AppHandler       *app.Handler
+	Sessions         auth.SessionChecker
 	UserRepo         user.Repo
 }
 
@@ -70,19 +79,35 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 		slog.Warn("binary built with -tags swagger; swagger UI not served because APP_ENV is not development")
 	}
 
-	v1 := r.Group("/api/v1")
-	d.AuthHandler.Register(v1)
+	v1 := r.Group("/api/v1", d.AppHandler.RequireVersion())
+	d.AppHandler.Register(v1)
 
-	authed := v1.Group("", auth.RequireAuth(d.Tokens, d.UserRepo))
+	authLimit := NewLimiter(d.Config.RateLimitAuthPerMinute).Middleware(func(c *gin.Context) string { return c.ClientIP() })
+	d.AuthHandler.Register(v1.Group("", authLimit))
+
+	authed := v1.Group("", auth.RequireAuth(d.Tokens, d.UserRepo, d.Sessions))
+	uploadLimit := NewLimiter(d.Config.RateLimitUploadsPerMinute).Middleware(func(c *gin.Context) string {
+		if u := user.Current(c); u != nil {
+			return u.ID.String()
+		}
+		return ""
+	})
 	d.UserHandler.RegisterMe(authed)
+	d.AuthHandler.RegisterMe(authed)
 	d.ChecklistHandler.RegisterMe(authed)
-	d.CheckinHandler.Register(authed)
+	d.SiteHandler.RegisterMe(authed)
+	d.ScheduleHandler.RegisterMe(authed)
+	d.CheckinHandler.Register(authed, uploadLimit)
 	d.NotifyHandler.Register(authed)
 
 	admin := authed.Group("/admin", auth.RequireRole(user.RoleSystemAdmin))
 	d.UserHandler.RegisterAdmin(admin)
 	d.ChecklistHandler.RegisterAdmin(admin)
+	d.CheckinHandler.RegisterAdmin(admin)
 	d.NotifyHandler.RegisterAdmin(admin)
+	d.SiteHandler.RegisterAdmin(admin)
+	d.ScheduleHandler.RegisterAdmin(admin)
+	d.AuditHandler.RegisterAdmin(admin)
 
 	return r, nil
 }

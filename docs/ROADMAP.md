@@ -8,18 +8,16 @@
 | 3. Check-ins | `PUT /checkins/{id}` upsert, batch sync, revisions, timestamp + GPS validation, answer snapshots, delta sync | ✅ | Replaying a batch changes nothing; edits appear in history |
 | 4. Photos | Storage interface, local disk driver, write-once upload, `media_complete`, authenticated download, DB trigger blocking update/delete | ✅ | Photos attach offline-first and can't be replaced |
 | 5. Notifications | `devices`, `notifications` inbox, River queue, FCM sender, dead-token cleanup | ✅ | Test push reaches a phone; inbox shows it |
-| 6. Mobile extras | `/app/config` force update, schedules + reminders, geofence by site, reports + CSV, session management, rate limiting | 🔜 | |
+| 6. Mobile extras | `/app/config` force update, schedules + reminders, geofence by site, reports + CSV, session management, rate limiting, admin check-in search, audit log | ✅ | Old app versions get 426; reminders arrive once in the user's time zone; reports export to CSV |
 | 7. Hardening | ✅ OpenAPI (swag, Swagger UI at `/swagger/index.html`), integration tests (testcontainers), CI, MinIO/S3 driver, backups | 🔜 | |
 
 ## Further features worth adding for the mobile app
 
-* **Force update**: `/app/config` returns `min_supported_version`; the API can also
-  reply `426 APP_UPDATE_REQUIRED` based on `X-App-Version`.
-* **Schedules & reminders**: per role/template due times in the user's time zone;
-  River jobs send "check-in due" and "missed check-in" pushes.
-* **Geofence**: optional `sites`; flag check-ins outside the radius instead of
-  rejecting them, which suits drivers.
-* **Session/device management**: users see and revoke their devices.
-* **Rate limiting** on `/auth/*` and uploads.
-* **Reports**: completion per role/day, missed check-ins, CSV export.
+Done in Phase 6: force update, schedules and reminders, geofence, session management,
+rate limiting, reports and CSV.
+
 * **Account deletion request**, if the app is ever published publicly.
+* **Localised notifications**: reminder texts are English only; use `devices.locale`.
+* **Supervisor alerts**: send missed check-ins to a supervisor role, not only the user.
+* **Role history**: reports use each user's role now; record role changes to report the past exactly.
+* **Shared rate limits**: limits are kept in memory per API instance; move them to Postgres or Redis before running more than one.

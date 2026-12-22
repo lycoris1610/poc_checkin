@@ -40,6 +40,7 @@ type CreateTemplateInput struct {
 	Name        string      `json:"name"`
 	Description string      `json:"description"`
 	IsActive    *bool       `json:"is_active"` // default true
+	Geofence    bool        `json:"geofence"`  // check-ins expected at a site
 	Items       []ItemInput `json:"items"`
 }
 
@@ -48,6 +49,7 @@ type UpdateTemplateInput struct {
 	Name        *string `json:"name"`
 	Description *string `json:"description"`
 	IsActive    *bool   `json:"is_active"`
+	Geofence    *bool   `json:"geofence"`
 }
 
 // UpdateItemInput changes an item. item_type can't be changed; sending it is
@@ -135,7 +137,7 @@ func (s *Service) CreateTemplate(ctx context.Context, actor *user.User, in Creat
 		if err != nil {
 			return err
 		}
-		if err := repo.CreateTemplate(ctx, id, roleID, name, in.Description, isActive, &actor.ID); err != nil {
+		if err := repo.CreateTemplate(ctx, id, roleID, name, in.Description, isActive, in.Geofence, &actor.ID); err != nil {
 			return err
 		}
 		for _, it := range items {
@@ -195,6 +197,9 @@ func (s *Service) UpdateTemplate(ctx context.Context, actor *user.User, id uuid.
 		}
 		if in.IsActive != nil && *in.IsActive != cur.IsActive {
 			f.IsActive, changed = in.IsActive, true
+		}
+		if in.Geofence != nil && *in.Geofence != cur.Geofence {
+			f.Geofence, changed = in.Geofence, true
 		}
 		if changed {
 			if err := repo.UpdateTemplate(ctx, id, f); err != nil {

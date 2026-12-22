@@ -266,6 +266,112 @@
           }
         },
         {
+          "name": "What is due today",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/schedule",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "schedule"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "",
+                  "description": "Local date YYYY-MM-DD (default today)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "The current user's scheduled check-ins for a date in their time zone, by due time. A check-in of the template made between opens_at and due_at is done; until closes_at it is late; after that the day is missed. Pending statuses: upcoming (not open yet), open, overdue (past due_at, before closes_at)."
+          }
+        },
+        {
+          "name": "My sessions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "sessions"
+              ]
+            },
+            "description": "Apps signed in to this account, most recently used first. current marks the one making the request."
+          }
+        },
+        {
+          "name": "Sign out everywhere else",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "sessions"
+              ]
+            },
+            "description": "Ends every session of this account except the one making the request."
+          }
+        },
+        {
+          "name": "End a session",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/sessions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "sessions",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Session id"
+                }
+              ]
+            },
+            "description": "Signs that app out: its refresh token and access tokens stop working at once, and its push registration is removed. Ending the current session is the same as logging out."
+          }
+        },
+        {
+          "name": "Active sites",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/sites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "sites"
+              ]
+            },
+            "description": "The sites check-ins are expected at, so the app can warn before saving a check-in for a geofence template away from all of them. The server decides geofence_status when the check-in is saved."
+          }
+        },
+        {
           "name": "My checklist templates",
           "request": {
             "method": "GET",
@@ -288,6 +394,206 @@
     {
       "name": "admin",
       "item": [
+        {
+          "name": "Audit log",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/audit-logs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "audit-logs"
+              ],
+              "query": [
+                {
+                  "key": "actor_id",
+                  "value": "",
+                  "description": "User who acted",
+                  "disabled": true
+                },
+                {
+                  "key": "action",
+                  "value": "",
+                  "description": "e.g. user.update, notification.send",
+                  "disabled": true
+                },
+                {
+                  "key": "entity",
+                  "value": "",
+                  "description": "e.g. user, checklist_template, site",
+                  "disabled": true
+                },
+                {
+                  "key": "entity_id",
+                  "value": "",
+                  "description": "ID of the entity",
+                  "disabled": true
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "meta.next_cursor of the previous page",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "description": "Page size (default 50, max 200)",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Who changed what, newest first. Filters combine."
+          }
+        },
+        {
+          "name": "Search check-ins",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/checkins",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "checkins"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "",
+                  "description": "User ID",
+                  "disabled": true
+                },
+                {
+                  "key": "role",
+                  "value": "",
+                  "description": "Role code (the user's role now)",
+                  "disabled": true
+                },
+                {
+                  "key": "template_id",
+                  "value": "",
+                  "description": "Template ID",
+                  "disabled": true
+                },
+                {
+                  "key": "site_id",
+                  "value": "",
+                  "description": "Site ID",
+                  "disabled": true
+                },
+                {
+                  "key": "geofence_status",
+                  "value": "",
+                  "description": "not_required, inside or outside",
+                  "disabled": true
+                },
+                {
+                  "key": "mocked",
+                  "value": "",
+                  "description": "Only mocked GPS",
+                  "disabled": true
+                },
+                {
+                  "key": "late",
+                  "value": "",
+                  "description": "Only received_late",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "description": "From (RFC 3339 or YYYY-MM-DD, inclusive)",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "description": "To (RFC 3339 exclusive, or YYYY-MM-DD inclusive)",
+                  "disabled": true
+                },
+                {
+                  "key": "cursor",
+                  "value": "",
+                  "description": "meta.next_cursor of the previous page",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "description": "Page size (default 50, max 200)",
+                  "disabled": true
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "description": "csv to download",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Everyone's check-ins, newest first by device time (client_created_at), with answers and photos. format=csv downloads all matches (from and to required, at most 93 days; answers in one column as \"label: value\" pairs)."
+          }
+        },
+        {
+          "name": "Get any check-in",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/checkins/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "checkins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Check-in ID (UUID)"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Edit history of any check-in",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/checkins/:id/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "checkins",
+                ":id",
+                "revisions"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Check-in ID (UUID)"
+                }
+              ]
+            },
+            "description": "Earlier versions, newest first (see GET /checkins/{id}/revisions)."
+          }
+        },
         {
           "name": "Send a notification",
           "request": {
@@ -318,6 +624,120 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "Completion report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reports",
+                "completion"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "",
+                  "description": "First local date YYYY-MM-DD",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "description": "Last local date YYYY-MM-DD (at most 92 days)",
+                  "disabled": true
+                },
+                {
+                  "key": "role",
+                  "value": "",
+                  "description": "Role code",
+                  "disabled": true
+                },
+                {
+                  "key": "template_id",
+                  "value": "",
+                  "description": "Template ID",
+                  "disabled": true
+                },
+                {
+                  "key": "user_id",
+                  "value": "",
+                  "description": "Only this user",
+                  "disabled": true
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "description": "csv to download",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "For each local date and running schedule: how many active users of its role were done on time, late, missed, or are still pending. Uses the schedules and users as they are now. format=csv downloads it."
+          }
+        },
+        {
+          "name": "Missed check-ins",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/missed",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reports",
+                "missed"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "",
+                  "description": "First local date YYYY-MM-DD",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "description": "Last local date YYYY-MM-DD (at most 92 days)",
+                  "disabled": true
+                },
+                {
+                  "key": "role",
+                  "value": "",
+                  "description": "Role code",
+                  "disabled": true
+                },
+                {
+                  "key": "template_id",
+                  "value": "",
+                  "description": "Template ID",
+                  "disabled": true
+                },
+                {
+                  "key": "user_id",
+                  "value": "",
+                  "description": "Only this user",
+                  "disabled": true
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "description": "csv to download",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Every scheduled check-in an active user missed between two local dates. format=csv downloads it."
           }
         },
         {
@@ -421,6 +841,256 @@
           }
         },
         {
+          "name": "List schedules",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/schedules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "schedules"
+              ],
+              "query": [
+                {
+                  "key": "template_id",
+                  "value": "",
+                  "description": "Template ID",
+                  "disabled": true
+                },
+                {
+                  "key": "role",
+                  "value": "",
+                  "description": "Role code",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create a schedule",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/schedules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "schedules"
+              ]
+            },
+            "description": "Makes a template due for every active user of its role. Times are each user's local time. Defaults: every day, opens_at 00:00, remind_before_minutes 30 (0 = no reminder), grace_minutes 60, notify_missed true. Reminders and missed-check-in notifications are sent once per user and day.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"days_of_week\": \"\",\n  \"due_at\": \"\",\n  \"grace_minutes\": \"\",\n  \"is_active\": \"\",\n  \"notify_missed\": \"\",\n  \"opens_at\": \"\",\n  \"remind_before_minutes\": \"\",\n  \"template_id\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a schedule",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/schedules/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "schedules",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Schedule ID (UUID)"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update a schedule",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/schedules/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "schedules",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Schedule ID (UUID)"
+                }
+              ]
+            },
+            "description": "Only the fields sent are changed; template_id can't be. Set is_active to false to stop a schedule (it then leaves reports too).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"days_of_week\": \"\",\n  \"due_at\": \"\",\n  \"grace_minutes\": \"\",\n  \"is_active\": \"\",\n  \"notify_missed\": \"\",\n  \"opens_at\": \"\",\n  \"remind_before_minutes\": \"\",\n  \"template_id\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List sites",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/sites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "sites"
+              ],
+              "query": [
+                {
+                  "key": "active",
+                  "value": "",
+                  "description": "Only active sites",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create a site",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/sites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "sites"
+              ]
+            },
+            "description": "name, lat, lng and radius_m (10–50000 m) are required. Check-ins against templates with geofence=true are flagged outside when they are further than radius_m (plus GPS accuracy, up to radius_m) from every active site.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": \"\",\n  \"lat\": \"\",\n  \"lng\": \"\",\n  \"name\": \"Jane Driver\",\n  \"radius_m\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a site",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/sites/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "sites",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Site ID (UUID)"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update a site",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/sites/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "sites",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{id}}",
+                  "description": "Site ID (UUID)"
+                }
+              ]
+            },
+            "description": "Only the fields sent are changed. Sites are never deleted: set is_active to false. Check-ins already saved keep the site and geofence_status worked out when they were saved.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": \"\",\n  \"lat\": \"\",\n  \"lng\": \"\",\n  \"name\": \"Jane Driver\",\n  \"radius_m\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "List checklist templates",
           "request": {
             "method": "GET",
@@ -479,7 +1149,7 @@
             "description": "Creates a template for a role, optionally with its items. Starts at version 1. Item options depend on item_type: text {max_length}, number {min, max}, select {choices, multiple}, photo {min_count, max_count}, checkbox none.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"description\": \"Drivers doing daily vehicle checks\",\n  \"is_active\": \"\",\n  \"items\": \"\",\n  \"name\": \"Jane Driver\",\n  \"role\": \"driver\"\n}",
+              "raw": "{\n  \"description\": \"Drivers doing daily vehicle checks\",\n  \"geofence\": \"\",\n  \"is_active\": \"\",\n  \"items\": \"\",\n  \"name\": \"Jane Driver\",\n  \"role\": \"driver\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -551,7 +1221,7 @@
             "description": "Only the fields sent are changed. The version goes up by 1 when anything changes. Set is_active to false to hide a template from users; templates are never deleted.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"description\": \"Drivers doing daily vehicle checks\",\n  \"is_active\": \"\",\n  \"name\": \"Jane Driver\",\n  \"role\": \"driver\"\n}",
+              "raw": "{\n  \"description\": \"Drivers doing daily vehicle checks\",\n  \"geofence\": \"\",\n  \"is_active\": \"\",\n  \"name\": \"Jane Driver\",\n  \"role\": \"driver\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -834,6 +1504,32 @@
                   "language": "json"
                 }
               }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "app",
+      "item": [
+        {
+          "name": "App configuration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/app/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "config"
+              ]
+            },
+            "description": "Call on every app start, before login. Compare min_supported_version with the app's own version and block the app with an update screen when it is older. server_time lets the app warn about a wrong device clock.",
+            "auth": {
+              "type": "noauth"
             }
           }
         }
