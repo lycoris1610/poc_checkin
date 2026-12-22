@@ -44,7 +44,7 @@ Status legend: ✅ implemented · 🔜 planned (see ROADMAP.md)
 | | Method | Path | Notes |
 |---|---|---|---|
 | ✅ | GET | `/me` | Current user with role |
-| 🔜 | GET | `/me/templates` | Active checklist templates for my role |
+| ✅ | GET | `/me/templates` | Active checklist templates for my role, with current items in display order |
 | 🔜 | GET | `/me/sessions` · DELETE `/me/sessions/{id}` | List and revoke my devices |
 
 ## Admin (role `system_admin`)
@@ -58,11 +58,35 @@ Status legend: ✅ implemented · 🔜 planned (see ROADMAP.md)
 | ✅ | GET | `/admin/roles` | |
 | ✅ | POST | `/admin/roles` | `{ code, name, description? }`. `code` matches `^[a-z][a-z0-9_]{1,49}$` |
 | ✅ | PATCH | `/admin/roles/{id}` | `{ name?, description? }`. Codes can't be changed |
-| 🔜 | CRUD | `/admin/templates`, `/admin/templates/{id}/items` | Every change increments the template version |
+| ✅ | GET | `/admin/templates?role=&active=&include_archived=` | Templates with their items |
+| ✅ | POST | `/admin/templates` | `{ role, name, description?, is_active?, items?[] }`. Starts at version 1 |
+| ✅ | GET | `/admin/templates/{id}?include_archived=` | |
+| ✅ | PATCH | `/admin/templates/{id}` | `{ role?, name?, description?, is_active? }`. Templates are never deleted: set `is_active: false` |
+| ✅ | POST | `/admin/templates/{id}/items` | `{ label, item_type, options?, is_required?, sort_order? }` → the whole template |
+| ✅ | PATCH | `/admin/templates/{id}/items/{item_id}` | `{ label?, options?, is_required?, sort_order? }`. `item_type` can't change → the whole template |
+| ✅ | DELETE | `/admin/templates/{id}/items/{item_id}` | Archives the item (past check-ins keep it) → the whole template |
 | 🔜 | GET | `/admin/checkins?user_id=&role=&template_id=&from=&to=` | Filters; `format=csv` exports |
 | 🔜 | GET | `/admin/checkins/{id}/revisions` | Edit history |
 | 🔜 | POST | `/admin/notifications` | Broadcast to a role or a list of users |
 | 🔜 | GET | `/admin/audit-logs` | |
+
+## Checklist templates
+
+A template belongs to one role and has a `version`. Every change to the template or to
+any of its items adds 1; a request that changes nothing leaves it as it is. Check-ins
+(Phase 3) record the version they were filled against.
+
+| `item_type` | `options` | Answer value (Phase 3) |
+|---|---|---|
+| `checkbox` | none | `true` / `false` |
+| `text` | `max_length`? (1–10000) | string |
+| `number` | `min`?, `max`? | number |
+| `select` | `choices` (1–100, unique), `multiple`? | one choice, or a list when `multiple` |
+| `photo` | `min_count`? (0–20), `max_count`? (1–20) | attachments (Phase 4) |
+
+Keys that don't belong to the item's type, or that aren't listed, are refused with
+`VALIDATION_FAILED`. In a PATCH, leaving `options` out keeps them, and `null` or `{}`
+clears them. Items are listed by `sort_order`; a new item without one goes last.
 
 ## Check-ins (authenticated) 🔜
 

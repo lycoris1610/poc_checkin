@@ -35,7 +35,7 @@ Flutter app ──HTTPS/JSON──▶ Gin API ──pgx──▶ PostgreSQL
 
 ## Data model
 
-Phase 1 tables exist now (`internal/db/migrations/00001_init.sql`). Later phases add
+Phase 1 and 2 tables exist now (`internal/db/migrations/`). Later phases add
 the rest as new migrations. Sketch of the full model:
 
 ```sql
@@ -48,7 +48,7 @@ refresh_tokens(id, family_id, user_id, token_hash UNIQUE, device_id, user_agent,
                expires_at, revoked_at, created_at)
 audit_logs(id, actor_id, action, entity, entity_id, data jsonb, created_at)
 
--- Phase 2: checklist templates (versioned)
+-- Phase 2: checklist templates, versioned (done)
 checklist_templates(id, role_id → roles, name, description,
                     version int,           -- +1 on every edit of the template or its items
                     is_active, created_by, created_at, updated_at)
@@ -133,6 +133,7 @@ internal/apperr/         API error type + JSON error shape
 internal/audit/          audit log writer
 internal/auth/           Google verification, JWT, refresh tokens, middleware, handlers
 internal/user/           users + roles: repo, service, handlers
+internal/checklist/      checklist templates + items (versioned)
 internal/httpserver/     router, request ID, access log, recovery
-(next) internal/checklist, internal/checkin, internal/storage, internal/notify, internal/jobs
+(next) internal/checkin, internal/storage, internal/notify, internal/jobs
 ```

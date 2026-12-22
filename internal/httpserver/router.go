@@ -12,17 +12,19 @@ import (
 
 	"github.com/yourorg/checkin-api/internal/apperr"
 	"github.com/yourorg/checkin-api/internal/auth"
+	"github.com/yourorg/checkin-api/internal/checklist"
 	"github.com/yourorg/checkin-api/internal/config"
 	"github.com/yourorg/checkin-api/internal/user"
 )
 
 type Deps struct {
-	Config      config.Config
-	Pool        *pgxpool.Pool
-	Tokens      *auth.Tokens
-	AuthHandler *auth.Handler
-	UserHandler *user.Handler
-	UserRepo    user.Repo
+	Config           config.Config
+	Pool             *pgxpool.Pool
+	Tokens           *auth.Tokens
+	AuthHandler      *auth.Handler
+	UserHandler      *user.Handler
+	ChecklistHandler *checklist.Handler
+	UserRepo         user.Repo
 }
 
 func NewRouter(d Deps) (*gin.Engine, error) {
@@ -69,9 +71,11 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 
 	authed := v1.Group("", auth.RequireAuth(d.Tokens, d.UserRepo))
 	d.UserHandler.RegisterMe(authed)
+	d.ChecklistHandler.RegisterMe(authed)
 
 	admin := authed.Group("/admin", auth.RequireRole(user.RoleSystemAdmin))
 	d.UserHandler.RegisterAdmin(admin)
+	d.ChecklistHandler.RegisterAdmin(admin)
 
 	return r, nil
 }
