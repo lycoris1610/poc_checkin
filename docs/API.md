@@ -95,10 +95,10 @@ clears them. Items are listed by `sort_order`; a new item without one goes last.
 | ✅ | PUT | `/checkins/{id}` | Create or edit (client UUID). `201` created; `200` with `"result": "updated"` or `"unchanged"`; `409 CHECKIN_CONFLICT`. See OFFLINE_SYNC.md |
 | ✅ | POST | `/checkins/sync` | `{ "checkins": [ { "id", …PUT body } ] }`, up to 50 → `{ "results": [ … ] }` |
 | ✅ | GET | `/checkins?updated_since=&cursor=&limit=` | My check-ins, delta sync. `meta.next_cursor`, `meta.server_time` |
-| ✅ | GET | `/checkins/{id}` | With answers (photos in Phase 4) |
+| ✅ | GET | `/checkins/{id}` | With answers and photos |
 | ✅ | GET | `/checkins/{id}/revisions` | My edit history, newest first |
-| 🔜 | POST | `/checkins/{id}/attachments` | multipart: `id`, `item_id`, `taken_at`, `lat`?, `lng`?, `sha256`, `file`. Write-once |
-| 🔜 | GET | `/attachments/{id}` | Streams the image (local disk) or redirects to a presigned URL (S3) |
+| ✅ | POST | `/checkins/{id}/attachments` | multipart: `id`, `item_id`, `taken_at`, `lat`?, `lng`?, `sha256`, `file`. Write-once: `201` stored, `200` same photo again, `409 ATTACHMENT_IMMUTABLE` |
+| ✅ | GET | `/attachments/{id}` | Streams the image to its owner or a system admin (others: `404`). `ETag` = SHA-256, `If-None-Match` → `304`. S3 (later): redirects to a short-lived link |
 
 `PUT /checkins/{id}` body:
 
@@ -133,8 +133,19 @@ Validation:
 * A device time more than `CHECKIN_MAX_FUTURE` (5 min) ahead → `422 CHECKIN_TIME_IN_FUTURE`.
   A check-in first received more than `CHECKIN_LATE_AFTER` (7 days) after
   `client_created_at` is accepted with `received_late: true`.
-* `media_complete` is `false` while the template has a required photo item (or one
-  with `min_count` > 0); Phase 4 sets it once the photos arrive.
+* `media_complete` is `false` until every current photo item has the photos it needs
+  (`min_count`, or 1 for a required item); each upload updates it.
+
+Photos (`POST /checkins/{id}/attachments`):
+
+* Send the check-in first (`404` otherwise). The item must be a photo item of the
+  check-in's template; an item at `max_count` refuses more (`422`).
+* JPEG, PNG, HEIC or WebP, detected from the file's bytes (`415 UNSUPPORTED_MEDIA_TYPE`
+  otherwise), up to `MAX_UPLOAD_BYTES` (10 MiB, `413 ATTACHMENT_TOO_LARGE`).
+* `sha256` must match the bytes received (`422`: the upload was damaged, send it again).
+  `taken_at` follows the same future-time rule as check-ins.
+* Check-ins list their photos in `attachments`, each with a `url` to download it with
+  the bearer token. `width`/`height` are filled for JPEG and PNG.
 
 ## Notifications (authenticated) 🔜
 
@@ -167,4 +178,7 @@ Validation:
 | `LOCATION_REQUIRED` | 422 | `details.missing` lists the location fields not sent |
 | `CHECKIN_TIME_IN_FUTURE` | 422 | Fix the device clock |
 | `CHECKIN_CONFLICT` | 409 | Replace the local copy with `details.server` |
-| planned: `ATTACHMENT_IMMUTABLE`, `ATTACHMENT_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `APP_UPDATE_REQUIRED` | | |
+| `ATTACHMENT_IMMUTABLE` | 409 | Another photo already uses this id; photos can't be replaced |
+| `ATTACHMENT_TOO_LARGE` | 413 | `details.max_bytes` |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Not JPEG, PNG, HEIC or WebP |
+| planned: `APP_UPDATE_REQUIRED` | | |

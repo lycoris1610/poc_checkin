@@ -162,8 +162,17 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec -T pos
 docker compose -f docker-compose.prod.yml --env-file .env.production start api
 ```
 
-Uploaded files (from the photos phase on) live in the `checkin-prod_uploads` volume and
-need their own backup once that feature ships.
+**Photos are not in these backups.** They live in the `checkin-prod_uploads` volume,
+and `scripts/backup.sh` dumps only the database. Until the script covers them, copy
+the volume by hand, for example:
+
+```bash
+docker run --rm -v checkin-prod_uploads:/u:ro -v "$PWD/backups":/b alpine \
+  tar czf /b/uploads-$(date -u +%Y%m%d).tar.gz -C /u .
+```
+
+Photos never change once stored, so an incremental copy (e.g. `rclone copy` of the
+volume's directory) is cheaper than full archives as the volume grows.
 
 ## 7. Operations
 

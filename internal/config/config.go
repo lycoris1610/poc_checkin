@@ -16,6 +16,9 @@ const (
 
 	// PlatformCloudflare makes the client IP come from the CF-Connecting-IP header.
 	PlatformCloudflare = "cloudflare"
+
+	// StorageLocal keeps uploads on the local disk.
+	StorageLocal = "local"
 )
 
 type Config struct {
@@ -57,6 +60,12 @@ type Config struct {
 	// CheckinLateAfter flags check-ins that reach the server this long after
 	// they were created on the device (accepted, but marked received_late).
 	CheckinLateAfter time.Duration
+
+	// StorageDriver is where photos are kept: "local" (files under StorageLocalDir).
+	StorageDriver   string
+	StorageLocalDir string
+	// MaxUploadBytes is the largest photo accepted.
+	MaxUploadBytes int64
 }
 
 func (c Config) IsProduction() bool { return c.AppEnv == EnvProduction }
@@ -88,6 +97,9 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		DevLoginEnabled:     l.boolean("DEV_LOGIN_ENABLED", false),
 		CheckinMaxFuture:    l.duration("CHECKIN_MAX_FUTURE", 5*time.Minute),
 		CheckinLateAfter:    l.duration("CHECKIN_LATE_AFTER", 7*24*time.Hour),
+		StorageDriver:       strings.ToLower(l.str("STORAGE_DRIVER", StorageLocal)),
+		StorageLocalDir:     l.str("STORAGE_LOCAL_DIR", "./data/uploads"),
+		MaxUploadBytes:      l.integer("MAX_UPLOAD_BYTES", 10<<20),
 	}
 	if len(l.errs) > 0 {
 		return Config{}, errors.Join(l.errs...)
@@ -131,6 +143,12 @@ func (c Config) validate() error {
 	if c.CheckinMaxFuture < 0 || c.CheckinLateAfter <= 0 {
 		errs = append(errs, errors.New("CHECKIN_MAX_FUTURE must be 0 or more and CHECKIN_LATE_AFTER positive"))
 	}
+	if c.StorageDriver != StorageLocal {
+		errs = append(errs, fmt.Errorf("STORAGE_DRIVER must be %q (S3 comes later)", StorageLocal))
+	}
+	if c.MaxUploadBytes < 1<<10 || c.MaxUploadBytes > 100<<20 {
+		errs = append(errs, errors.New("MAX_UPLOAD_BYTES must be between 1 KiB and 100 MiB"))
+	}
 	if c.LogFormat != "json" && c.LogFormat != "text" {
 		errs = append(errs, errors.New(`LOG_FORMAT must be "json" or "text"`))
 	}
@@ -160,6 +178,19 @@ func (l *loader) boolean(key string, def bool) bool {
 		return def
 	}
 	return b
+}
+
+func (l *loader) integer(key string, def int64) int64 {
+	v := l.str(key, "")
+	if v == "" {
+		return def
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		l.errs = append(l.errs, fmt.Errorf("%s: invalid integer %q", key, v))
+		return def
+	}
+	return n
 }
 
 func (l *loader) duration(key string, def time.Duration) time.Duration {

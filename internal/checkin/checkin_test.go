@@ -92,9 +92,6 @@ func TestValidateOK(t *testing.T) {
 	if c.Answers[0].Item.Label != "Tyres OK" {
 		t.Errorf("snapshot missing: %+v", c.Answers[0].Item)
 	}
-	if c.MediaComplete {
-		t.Error("a required photo item should leave media_complete false")
-	}
 }
 
 func TestValidateLocation(t *testing.T) {

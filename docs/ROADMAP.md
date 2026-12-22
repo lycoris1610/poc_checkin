@@ -6,7 +6,7 @@
 | 1. Auth & users | Google ID-token login, JWT + rotating refresh tokens, admin bootstrap from env, RBAC, admin users/roles API, audit log, dev login | ✅ | Admin adds a user with a role; that user signs in |
 | 2. Checklists | `checklist_templates` and `checklist_items` (versioned, item types incl. photo), admin CRUD, `GET /me/templates` | ✅ | Each role sees its own templates; edits increment the version |
 | 3. Check-ins | `PUT /checkins/{id}` upsert, batch sync, revisions, timestamp + GPS validation, answer snapshots, delta sync | ✅ | Replaying a batch changes nothing; edits appear in history |
-| 4. Photos | Storage interface, local disk driver, write-once upload, `media_complete`, authenticated download, DB trigger blocking update/delete | 🔜 | Photos attach offline-first and can't be replaced |
+| 4. Photos | Storage interface, local disk driver, write-once upload, `media_complete`, authenticated download, DB trigger blocking update/delete | ✅ | Photos attach offline-first and can't be replaced |
 | 5. Notifications | `devices`, `notifications` inbox, River queue, FCM sender, dead-token cleanup | 🔜 | Test push reaches a phone; inbox shows it |
 | 6. Mobile extras | `/app/config` force update, schedules + reminders, geofence by site, reports + CSV, session management, rate limiting | 🔜 | |
 | 7. Hardening | ✅ OpenAPI (swag, Swagger UI at `/swagger/index.html`), integration tests (testcontainers), CI, MinIO/S3 driver, backups | 🔜 | |

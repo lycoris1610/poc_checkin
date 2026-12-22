@@ -74,24 +74,25 @@ type Answer struct {
 }
 
 type Checkin struct {
-	ID               uuid.UUID `json:"id"`
-	UserID           uuid.UUID `json:"user_id"`
-	TemplateID       uuid.UUID `json:"template_id"`
-	TemplateVersion  int       `json:"template_version"`
-	Revision         int       `json:"revision"`
-	Note             string    `json:"note"`
-	Location         Location  `json:"location"`
-	ClientCreatedAt  time.Time `json:"client_created_at"`
-	ClientUpdatedAt  time.Time `json:"client_updated_at"`
-	ServerReceivedAt time.Time `json:"server_received_at"`
-	MediaComplete    bool      `json:"media_complete"`
-	ReceivedLate     bool      `json:"received_late"`
-	ClockSkewSeconds *int      `json:"clock_skew_seconds"`
-	DeviceID         string    `json:"device_id"`
-	AppVersion       string    `json:"app_version"`
-	Answers          []Answer  `json:"answers"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ID               uuid.UUID    `json:"id"`
+	UserID           uuid.UUID    `json:"user_id"`
+	TemplateID       uuid.UUID    `json:"template_id"`
+	TemplateVersion  int          `json:"template_version"`
+	Revision         int          `json:"revision"`
+	Note             string       `json:"note"`
+	Location         Location     `json:"location"`
+	ClientCreatedAt  time.Time    `json:"client_created_at"`
+	ClientUpdatedAt  time.Time    `json:"client_updated_at"`
+	ServerReceivedAt time.Time    `json:"server_received_at"`
+	MediaComplete    bool         `json:"media_complete"`
+	ReceivedLate     bool         `json:"received_late"`
+	ClockSkewSeconds *int         `json:"clock_skew_seconds"`
+	DeviceID         string       `json:"device_id"`
+	AppVersion       string       `json:"app_version"`
+	Answers          []Answer     `json:"answers"`
+	Attachments      []Attachment `json:"attachments"`
+	CreatedAt        time.Time    `json:"created_at"`
+	UpdatedAt        time.Time    `json:"updated_at"`
 }
 
 type Revision struct {

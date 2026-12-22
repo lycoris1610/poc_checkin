@@ -4,8 +4,8 @@ Go (Gin) + PostgreSQL backend for a Flutter field-work app: Google sign-in,
 admin-managed users with one role each, per-role checklist templates, offline-first
 check-ins with GPS and photos, and push notifications.
 
-**Status:** Phases 0–3 are done (foundation, Google login, sessions, users and roles,
-checklist templates, check-ins with offline sync).
+**Status:** Phases 0–4 are done (foundation, Google login, sessions, users and roles,
+checklist templates, check-ins with offline sync, photos).
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ## Quick start (Docker)
@@ -67,6 +67,9 @@ All configuration is through environment variables. See [.env.example](.env.exam
 | `LOG_LEVEL` / `LOG_FORMAT` | `info` / `json` | |
 | `CHECKIN_MAX_FUTURE` | `5m` | Device times further ahead are rejected |
 | `CHECKIN_LATE_AFTER` | `168h` | Check-ins received later than this are flagged `received_late` |
+| `STORAGE_DRIVER` | `local` | Where photos are kept (S3 comes later) |
+| `STORAGE_LOCAL_DIR` | `./data/uploads` | Docker compose sets `/app/data/uploads` (the `uploads` volume) |
+| `MAX_UPLOAD_BYTES` | `10485760` | Largest photo accepted |
 
 ## Commands
 
@@ -104,6 +107,7 @@ internal/audit/       audit log
 internal/auth/        Google verify, JWT, refresh tokens, middleware, handlers
 internal/user/        users & roles
 internal/checklist/   checklist templates & items (versioned)
-internal/checkin/     check-ins: upsert, batch sync, revisions, delta sync
+internal/checkin/     check-ins: upsert, batch sync, revisions, delta sync, photos
+internal/storage/     file storage (local disk driver)
 internal/httpserver/  router + middleware
 ```

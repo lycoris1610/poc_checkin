@@ -52,6 +52,8 @@ func (h *Handler) Register(g *gin.RouterGroup) {
 	g.PUT("/checkins/:id", h.put)
 	g.GET("/checkins/:id", h.get)
 	g.GET("/checkins/:id/revisions", h.revisions)
+	g.POST("/checkins/:id/attachments", h.upload)
+	g.GET("/attachments/:id", h.download)
 }
 
 func meta(c *gin.Context) Meta {

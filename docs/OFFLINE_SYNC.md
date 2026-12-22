@@ -21,7 +21,9 @@ a local SQLite outbox first and sent to the API later. The API is designed so th
    Missing location → `422 LOCATION_REQUIRED`.
 6. **Photos are immutable.** Upload with a client photo `id`. Same `id` and same
    SHA-256 → `200` (already stored). Same `id` with different content →
-   `409 ATTACHMENT_IMMUTABLE`. There is no endpoint to replace or delete a photo.
+   `409 ATTACHMENT_IMMUTABLE`. There is no endpoint to replace or delete a photo, and
+   the database refuses updates and deletes too. A `422` on `sha256` means the bytes
+   arrived damaged: send the same photo again.
 
 ## Sync order (per check-in)
 
@@ -30,9 +32,11 @@ a local SQLite outbox first and sent to the API later. The API is designed so th
 2. POST /api/v1/checkins/{id}/attachments     (one request per photo, multipart)
 ```
 
-The check-in must exist before its photos. Until every required photo item has
-its minimum number of photos, the server reports `"media_complete": false`; admins
-see it as "waiting for photos" rather than incomplete.
+The check-in must exist before its photos (`404` otherwise). Until every photo item
+has the photos it needs (`min_count`, or 1 for a required item), the server reports
+`"media_complete": false`; admins see it as "waiting for photos" rather than
+incomplete. Each upload updates the check-in's `updated_at`, so delta sync on other
+devices sees the new photo.
 
 Batch alternative for step 1: `POST /api/v1/checkins/sync` with up to 50 check-ins,
 returning one result per item:
