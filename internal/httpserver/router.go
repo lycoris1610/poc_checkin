@@ -15,6 +15,7 @@ import (
 	"github.com/yourorg/checkin-api/internal/checkin"
 	"github.com/yourorg/checkin-api/internal/checklist"
 	"github.com/yourorg/checkin-api/internal/config"
+	"github.com/yourorg/checkin-api/internal/notify"
 	"github.com/yourorg/checkin-api/internal/user"
 )
 
@@ -26,6 +27,7 @@ type Deps struct {
 	UserHandler      *user.Handler
 	ChecklistHandler *checklist.Handler
 	CheckinHandler   *checkin.Handler
+	NotifyHandler    *notify.Handler
 	UserRepo         user.Repo
 }
 
@@ -75,10 +77,12 @@ func NewRouter(d Deps) (*gin.Engine, error) {
 	d.UserHandler.RegisterMe(authed)
 	d.ChecklistHandler.RegisterMe(authed)
 	d.CheckinHandler.Register(authed)
+	d.NotifyHandler.Register(authed)
 
 	admin := authed.Group("/admin", auth.RequireRole(user.RoleSystemAdmin))
 	d.UserHandler.RegisterAdmin(admin)
 	d.ChecklistHandler.RegisterAdmin(admin)
+	d.NotifyHandler.RegisterAdmin(admin)
 
 	return r, nil
 }

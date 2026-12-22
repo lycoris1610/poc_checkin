@@ -59,6 +59,8 @@ services:
     command: ["serve"]
     volumes:
       - uploads:/app/data/uploads
+      # Firebase key for push (FCM_CREDENTIALS_FILE=/app/secrets/fcm.json); see docs/DEPLOY.md
+      - ./secrets:/app/secrets:ro
     depends_on:
       postgres:
         condition: service_healthy

@@ -27,12 +27,16 @@ import (
 	"time"
 	_ "time/tzdata" // IANA time zones inside the distroless image
 
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+
 	"github.com/yourorg/checkin-api/internal/auth"
 	"github.com/yourorg/checkin-api/internal/checkin"
 	"github.com/yourorg/checkin-api/internal/checklist"
 	"github.com/yourorg/checkin-api/internal/config"
 	"github.com/yourorg/checkin-api/internal/db"
 	"github.com/yourorg/checkin-api/internal/httpserver"
+	"github.com/yourorg/checkin-api/internal/notify"
 	"github.com/yourorg/checkin-api/internal/storage"
 	"github.com/yourorg/checkin-api/internal/user"
 )
@@ -97,6 +101,24 @@ func serve(ctx context.Context, cfg config.Config) error {
 		slog.Warn("DEV_LOGIN_ENABLED is on: POST /api/v1/auth/dev-login signs in without Google. Never enable in production.")
 	}
 
+	sender, err := pushSender(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	notifyRepo := notify.NewRepo(pool)
+	workers := river.NewWorkers()
+	river.AddWorker(workers, notify.NewPushWorker(notifyRepo, sender))
+	river.AddWorker(workers, notify.NewDeleteStaleDevicesWorker(notifyRepo, cfg.DeviceStaleAfter))
+	jobs, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
+		Workers:      workers,
+		PeriodicJobs: notify.PeriodicJobs(),
+		Logger:       slog.Default(),
+	})
+	if err != nil {
+		return fmt.Errorf("job queue: %w", err)
+	}
+
 	router, err := httpserver.NewRouter(httpserver.Deps{
 		Config:           cfg,
 		Pool:             pool,
@@ -109,7 +131,8 @@ func serve(ctx context.Context, cfg config.Config) error {
 			LateAfter:      cfg.CheckinLateAfter,
 			MaxUploadBytes: cfg.MaxUploadBytes,
 		})),
-		UserRepo: userSvc.Repo(),
+		NotifyHandler: notify.NewHandler(notify.NewService(pool, jobs)),
+		UserRepo:      userSvc.Repo(),
 	})
 	if err != nil {
 		return err
@@ -122,6 +145,10 @@ func serve(ctx context.Context, cfg config.Config) error {
 		ReadTimeout:       60 * time.Second, // generous for photo uploads on slow mobile networks
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
+	}
+	// Jobs keep running while HTTP shuts down, and stop gracefully after it.
+	if err := jobs.Start(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("start job queue: %w", err)
 	}
 	errCh := make(chan error, 1)
 	go func() {
@@ -140,7 +167,35 @@ func serve(ctx context.Context, cfg config.Config) error {
 	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	httpErr := srv.Shutdown(shutdownCtx)
+	if err := jobs.Stop(shutdownCtx); err != nil {
+		slog.Warn("job queue did not stop cleanly", "err", err) // unfinished jobs run again later
+	}
+	return httpErr
+}
+
+// pushSender returns the FCM sender, or a sender that only logs when no
+// credentials are configured.
+func pushSender(ctx context.Context, cfg config.Config) (notify.Sender, error) {
+	if cfg.FCMCredentialsFile == "" {
+		msg := "FCM_CREDENTIALS_FILE not set: push notifications are logged, not sent"
+		if cfg.IsProduction() {
+			slog.Warn(msg)
+		} else {
+			slog.Info(msg)
+		}
+		return notify.LogSender{}, nil
+	}
+	key, err := os.ReadFile(cfg.FCMCredentialsFile)
+	if err != nil {
+		return nil, fmt.Errorf("FCM_CREDENTIALS_FILE: %w", err)
+	}
+	fcm, err := notify.NewFCM(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("push notifications via FCM")
+	return fcm, nil
 }
 
 func setupLogger(cfg config.Config) {

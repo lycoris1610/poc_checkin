@@ -147,14 +147,27 @@ Photos (`POST /checkins/{id}/attachments`):
 * Check-ins list their photos in `attachments`, each with a `url` to download it with
   the bearer token. `width`/`height` are filled for JPEG and PNG.
 
-## Notifications (authenticated) 🔜
+## Notifications (authenticated)
 
-| Method | Path | Notes |
-|---|---|---|
-| POST | `/devices` | `{ platform, fcm_token, app_version, locale }` (upsert) |
-| DELETE | `/devices/{fcm_token}` | On logout |
-| GET | `/notifications?cursor=` | In-app inbox |
-| POST | `/notifications/{id}/read` · `/notifications/read-all` | |
+| | Method | Path | Notes |
+|---|---|---|---|
+| ✅ | POST | `/devices` | `{ platform, fcm_token, app_version?, locale? }`. Upsert by token: `201` new, `200` updated. A token registered by another account moves to this one |
+| ✅ | DELETE | `/devices/{fcm_token}` | On logout. Always `204` |
+| ✅ | GET | `/notifications?cursor=&limit=&unread_only=` | In-app inbox, newest first. `meta.next_cursor`, `meta.unread_count` |
+| ✅ | POST | `/notifications/{id}/read` · `/notifications/read-all` | `read` keeps the first `read_at`; `read-all` returns `{ "updated": n }` |
+| ✅ | POST | `/admin/notifications` | `{ role \| user_ids, type?, title, body?, data? }` → `201 { recipients, pushes_queued }` |
+
+How sending works:
+
+* Each recipient (active users only) gets an inbox entry, and a push job is queued for
+  each of their devices in the same transaction. River sends them through FCM and
+  retries temporary failures with backoff, for about a day.
+* Pushes carry `notification` (title, body) and `data` with `notification_id`, `type`
+  and the request's `data` fields, all strings. Use them for deep links.
+* A token FCM reports as unregistered is deleted. Devices that haven't registered for
+  `DEVICE_STALE_AFTER` (270 days) are removed by a daily job.
+* A device whose token has moved to another user never gets the earlier user's pushes.
+* Without `FCM_CREDENTIALS_FILE`, pushes are logged instead of sent.
 
 ## Error codes
 

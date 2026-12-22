@@ -8,3 +8,4 @@ docs/*.md
 backups/
 scripts/
 docker-compose*.yml
+secrets/

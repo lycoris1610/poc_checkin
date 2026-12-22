@@ -4,8 +4,8 @@ Go (Gin) + PostgreSQL backend for a Flutter field-work app: Google sign-in,
 admin-managed users with one role each, per-role checklist templates, offline-first
 check-ins with GPS and photos, and push notifications.
 
-**Status:** Phases 0–4 are done (foundation, Google login, sessions, users and roles,
-checklist templates, check-ins with offline sync, photos).
+**Status:** Phases 0–5 are done (foundation, Google login, sessions, users and roles,
+checklist templates, check-ins with offline sync, photos, notifications).
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ## Quick start (Docker)
@@ -70,6 +70,8 @@ All configuration is through environment variables. See [.env.example](.env.exam
 | `STORAGE_DRIVER` | `local` | Where photos are kept (S3 comes later) |
 | `STORAGE_LOCAL_DIR` | `./data/uploads` | Docker compose sets `/app/data/uploads` (the `uploads` volume) |
 | `MAX_UPLOAD_BYTES` | `10485760` | Largest photo accepted |
+| `FCM_CREDENTIALS_FILE` | | Firebase service account key. Empty: pushes are logged, not sent |
+| `DEVICE_STALE_AFTER` | `6480h` | Devices not registered for this long are removed |
 
 ## Commands
 
@@ -109,5 +111,6 @@ internal/user/        users & roles
 internal/checklist/   checklist templates & items (versioned)
 internal/checkin/     check-ins: upsert, batch sync, revisions, delta sync, photos
 internal/storage/     file storage (local disk driver)
+internal/notify/      devices, inbox, FCM push via River jobs
 internal/httpserver/  router + middleware
 ```

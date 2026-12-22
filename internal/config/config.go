@@ -66,6 +66,13 @@ type Config struct {
 	StorageLocalDir string
 	// MaxUploadBytes is the largest photo accepted.
 	MaxUploadBytes int64
+
+	// FCMCredentialsFile is a Firebase service account JSON key. Empty: push
+	// notifications are logged instead of sent (the inbox still works).
+	FCMCredentialsFile string
+	// DeviceStaleAfter removes devices that haven't registered for this long
+	// (FCM treats tokens as stale after about 270 days).
+	DeviceStaleAfter time.Duration
 }
 
 func (c Config) IsProduction() bool { return c.AppEnv == EnvProduction }
@@ -100,6 +107,8 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		StorageDriver:       strings.ToLower(l.str("STORAGE_DRIVER", StorageLocal)),
 		StorageLocalDir:     l.str("STORAGE_LOCAL_DIR", "./data/uploads"),
 		MaxUploadBytes:      l.integer("MAX_UPLOAD_BYTES", 10<<20),
+		FCMCredentialsFile:  l.str("FCM_CREDENTIALS_FILE", ""),
+		DeviceStaleAfter:    l.duration("DEVICE_STALE_AFTER", 270*24*time.Hour),
 	}
 	if len(l.errs) > 0 {
 		return Config{}, errors.Join(l.errs...)
@@ -148,6 +157,9 @@ func (c Config) validate() error {
 	}
 	if c.MaxUploadBytes < 1<<10 || c.MaxUploadBytes > 100<<20 {
 		errs = append(errs, errors.New("MAX_UPLOAD_BYTES must be between 1 KiB and 100 MiB"))
+	}
+	if c.DeviceStaleAfter < 24*time.Hour {
+		errs = append(errs, errors.New("DEVICE_STALE_AFTER must be at least 24h"))
 	}
 	if c.LogFormat != "json" && c.LogFormat != "text" {
 		errs = append(errs, errors.New(`LOG_FORMAT must be "json" or "text"`))

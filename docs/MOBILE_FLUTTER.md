@@ -82,6 +82,16 @@ high accuracy, and send `accuracy_m`, `location_at` (the fix time), and
 
 ## Push notifications
 
-After login and whenever FCM rotates the token (`onTokenRefresh`), call
-`POST /api/v1/devices` (Phase 5). Use the notification `data.type` and IDs for deep
-links, e.g. `{ "type": "checkin_reminder", "template_id": "…" }`.
+After login, on every app start, and whenever FCM rotates the token
+(`onTokenRefresh`), call `POST /api/v1/devices`
+`{ "platform": "android", "fcm_token": "…", "app_version": "1.2.0", "locale": "th-TH" }`.
+On logout, call `DELETE /api/v1/devices/{fcm_token}` (URL-encoded) **before** discarding
+the session tokens.
+
+Every push has `data.notification_id` and `data.type`, plus any deep-link fields the
+sender added, e.g. `{ "type": "checkin_reminder", "template_id": "…" }`. All values are
+strings. On tap, open the target and call `POST /notifications/{id}/read`.
+
+The inbox (`GET /notifications`) is the source of truth: pushes can be delayed or
+dropped by the OS. Show `meta.unread_count` as the badge and refresh the inbox on
+app start and when a push arrives in the foreground.

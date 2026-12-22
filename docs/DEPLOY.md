@@ -106,6 +106,26 @@ curl https://api.yourdomain.com/readyz    # {"status":"ready"}
 
 `/swagger/*` returns 404 in production on purpose (see `docs/API.md`).
 
+### Push notifications (optional)
+
+Without a Firebase key the API logs pushes instead of sending them; the in-app inbox
+works either way. To send real pushes:
+
+1. Firebase console → Project settings → Service accounts → **Generate new private key**.
+2. Copy it to the VPS as `secrets/fcm.json` in the repository directory. The container
+   runs as uid 65532, so give that uid read access and nobody else:
+
+   ```bash
+   mkdir -p secrets && mv ~/fcm.json secrets/fcm.json
+   sudo chown 65532:65532 secrets/fcm.json && sudo chmod 400 secrets/fcm.json
+   ```
+
+3. Set `FCM_CREDENTIALS_FILE=/app/secrets/fcm.json` in `.env.production` and run
+   `make prod-up`. The log shows `push notifications via FCM`.
+
+`secrets/` is in `.gitignore` and `.dockerignore`, so the key never reaches git or an
+image.
+
 ## 4. Cloudflare settings for an API
 
 For the `yourdomain.com` zone:
